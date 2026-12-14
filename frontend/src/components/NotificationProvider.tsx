@@ -12,8 +12,32 @@ export interface NotifyOptions {
   onPrimary?: () => void
 }
 
+export interface ConfirmOptions {
+  title: string
+  message: string
+  refCode?: string
+  kind?: NotifyKind
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
+export interface PromptOptions {
+  title: string
+  message: string
+  refCode?: string
+  kind?: NotifyKind
+  placeholder?: string
+  defaultValue?: string
+  inputType?: 'text' | 'password'
+  minLength?: number
+  minLengthMessage?: string
+  confirmLabel?: string
+  cancelLabel?: string
+}
+
 interface ActiveNotification {
   id: number
+  mode: 'alert' | 'confirm' | 'prompt'
   kind: NotifyKind
   title: string
   message: string
@@ -21,6 +45,14 @@ interface ActiveNotification {
   primaryLabel: string
   secondaryLabel?: string
   onPrimary?: () => void
+  // Prompt/Confirm interactive fields
+  placeholder?: string
+  defaultValue?: string
+  inputType?: 'text' | 'password'
+  minLength?: number
+  minLengthMessage?: string
+  resolveConfirm?: (ok: boolean) => void
+  resolvePrompt?: (val: string | null) => void
 }
 
 interface NotificationContextValue {
@@ -28,6 +60,8 @@ interface NotificationContextValue {
   notifyError: (errOrMessage: unknown, options?: NotifyOptions) => void
   notifyWarning: (message: string, options?: NotifyOptions) => void
   notifyInfo: (message: string, options?: NotifyOptions) => void
+  confirmAction: (options: ConfirmOptions) => Promise<boolean>
+  promptInput: (options: PromptOptions) => Promise<string | null>
   dismiss: () => void
 }
 
@@ -48,20 +82,34 @@ interface ProviderProps {
 
 export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }) => {
   const [queue, setQueue] = useState<ActiveNotification[]>([])
+  const [inputVal, setInputVal] = useState('')
+  const [inputErr, setInputErr] = useState<string | null>(null)
   const current = queue[0] || null
+
+  // Reset input whenever the active dialog changes
+  useEffect(() => {
+    setInputVal(current?.defaultValue || '')
+    setInputErr(null)
+  }, [current?.id, current?.defaultValue])
 
   const enqueue = useCallback((item: Omit<ActiveNotification, 'id'>) => {
     setQueue((prev) => [...prev, { ...item, id: Date.now() + Math.random() }])
   }, [])
 
   const dismiss = useCallback(() => {
-    setQueue((prev) => prev.slice(1))
+    setQueue((prev) => {
+      const head = prev[0]
+      if (head?.mode === 'confirm' && head.resolveConfirm) head.resolveConfirm(false)
+      if (head?.mode === 'prompt' && head.resolvePrompt) head.resolvePrompt(null)
+      return prev.slice(1)
+    })
   }, [])
 
   const notifySuccess = useCallback(
     (message: string, options?: NotifyOptions) => {
       const isSw = lang === 'sw'
       enqueue({
+        mode: 'alert',
         kind: 'success',
         title: options?.title || (isSw ? 'Imefanikiwa' : 'Completed Successfully'),
         message,
@@ -79,6 +127,7 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
       const isSw = lang === 'sw'
       const clean = sanitizeError(errOrMessage, lang)
       enqueue({
+        mode: 'alert',
         kind: 'error',
         title: options?.title || clean.title,
         message: clean.message,
@@ -97,6 +146,7 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
     (message: string, options?: NotifyOptions) => {
       const isSw = lang === 'sw'
       enqueue({
+        mode: 'alert',
         kind: 'warning',
         title: options?.title || (isSw ? 'Tahadhari Muhimu' : 'Please Note'),
         message,
@@ -113,6 +163,7 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
     (message: string, options?: NotifyOptions) => {
       const isSw = lang === 'sw'
       enqueue({
+        mode: 'alert',
         kind: 'info',
         title: options?.title || (isSw ? 'Taarifa' : 'Information'),
         message,
@@ -120,6 +171,49 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
         primaryLabel: options?.primaryLabel || (isSw ? 'Sawa' : 'Okay'),
         secondaryLabel: options?.secondaryLabel,
         onPrimary: options?.onPrimary,
+      })
+    },
+    [lang, enqueue]
+  )
+
+  const confirmAction = useCallback(
+    (options: ConfirmOptions): Promise<boolean> => {
+      const isSw = lang === 'sw'
+      return new Promise<boolean>((resolve) => {
+        enqueue({
+          mode: 'confirm',
+          kind: options.kind || 'warning',
+          title: options.title,
+          message: options.message,
+          refCode: options.refCode,
+          primaryLabel: options.confirmLabel || (isSw ? 'Ndiyo, Endelea' : 'Confirm'),
+          secondaryLabel: options.cancelLabel || (isSw ? 'Ghairi' : 'Cancel'),
+          resolveConfirm: resolve,
+        })
+      })
+    },
+    [lang, enqueue]
+  )
+
+  const promptInput = useCallback(
+    (options: PromptOptions): Promise<string | null> => {
+      const isSw = lang === 'sw'
+      return new Promise<string | null>((resolve) => {
+        enqueue({
+          mode: 'prompt',
+          kind: options.kind || 'warning',
+          title: options.title,
+          message: options.message,
+          refCode: options.refCode,
+          placeholder: options.placeholder,
+          defaultValue: options.defaultValue || '',
+          inputType: options.inputType || 'text',
+          minLength: options.minLength,
+          minLengthMessage: options.minLengthMessage,
+          primaryLabel: options.confirmLabel || (isSw ? 'Wasilisha' : 'Submit'),
+          secondaryLabel: options.cancelLabel || (isSw ? 'Ghairi' : 'Cancel'),
+          resolvePrompt: resolve,
+        })
       })
     },
     [lang, enqueue]
@@ -134,14 +228,44 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
     return () => window.removeEventListener('keydown', onKey)
   }, [current, dismiss])
 
-  const handlePrimary = () => {
-    const action = current?.onPrimary
-    dismiss()
+  const handlePrimary = (e?: React.FormEvent) => {
+    if (e) e.preventDefault()
+    if (!current) return
+
+    if (current.mode === 'confirm') {
+      const resolve = current.resolveConfirm
+      setQueue((prev) => prev.slice(1))
+      if (resolve) resolve(true)
+      return
+    }
+
+    if (current.mode === 'prompt') {
+      const trimmed = inputVal.trim()
+      const minLen = current.minLength ?? 1
+      if (trimmed.length < minLen) {
+        setInputErr(
+          current.minLengthMessage ||
+            (lang === 'sw'
+              ? `Tafadhali weka angalau herufi ${minLen}.`
+              : `Please enter at least ${minLen} characters.`)
+        )
+        return
+      }
+      const resolve = current.resolvePrompt
+      setQueue((prev) => prev.slice(1))
+      if (resolve) resolve(trimmed)
+      return
+    }
+
+    const action = current.onPrimary
+    setQueue((prev) => prev.slice(1))
     if (action) action()
   }
 
   return (
-    <NotificationContext.Provider value={{ notifySuccess, notifyError, notifyWarning, notifyInfo, dismiss }}>
+    <NotificationContext.Provider
+      value={{ notifySuccess, notifyError, notifyWarning, notifyInfo, confirmAction, promptInput, dismiss }}
+    >
       {children}
 
       {current && (
@@ -153,7 +277,7 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
           onClick={dismiss}
         >
           <div className="lip-notify-wrap" onClick={(e) => e.stopPropagation()}>
-            <div className="lip-notify-card">
+            <form className="lip-notify-card" onSubmit={handlePrimary}>
               <div className={`lip-notify-badge ${current.kind}`} aria-hidden="true">
                 {current.kind === 'success' && (
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -190,12 +314,28 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
 
               {current.refCode && <div className="lip-notify-ref mono">{current.refCode}</div>}
 
+              {current.mode === 'prompt' && (
+                <div className="lip-notify-input-wrap">
+                  <input
+                    type={current.inputType || 'text'}
+                    className="lip-notify-input"
+                    value={inputVal}
+                    onChange={(e) => {
+                      setInputVal(e.target.value)
+                      if (inputErr) setInputErr(null)
+                    }}
+                    placeholder={current.placeholder}
+                    autoFocus
+                  />
+                  {inputErr && <div className="lip-notify-input-err">{inputErr}</div>}
+                </div>
+              )}
+
               <div className={`lip-notify-actions ${current.secondaryLabel ? 'two-btn' : 'one-btn'}`}>
                 <button
-                  type="button"
+                  type="submit"
                   className="btn btn-primary lip-notify-btn"
-                  onClick={handlePrimary}
-                  autoFocus
+                  autoFocus={current.mode !== 'prompt'}
                 >
                   {current.primaryLabel}
                 </button>
@@ -209,7 +349,7 @@ export const NotificationProvider: React.FC<ProviderProps> = ({ lang, children }
                   </button>
                 )}
               </div>
-            </div>
+            </form>
           </div>
         </div>
       )}

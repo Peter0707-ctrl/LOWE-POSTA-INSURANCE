@@ -33,7 +33,7 @@ interface Props {
 }
 
 export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) => {
-  const { notifySuccess, notifyError } = useNotify()
+  const { notifySuccess, notifyError, confirmAction, promptInput } = useNotify()
   const [shipments, setShipments] = useState<ShipmentDetail[]>([])
   const [payments, setPayments] = useState<PaymentOut[]>([])
   const [adapters, setAdapters] = useState<{ code: string; display_name: string; mode: string }[]>([])
@@ -351,10 +351,21 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   }
 
   const handleProposeCancel = async (policyNo: string) => {
-    const reason = window.prompt(`Reason to cancel ${policyNo} (Maker-Checker required):`)
-    if (!reason || reason.trim().length < 5) return
+    const reason = await promptInput({
+      title: lang === 'sw' ? 'Ombi la Kufuta Sera (Maker-Checker)' : 'Request Policy Cancellation',
+      message:
+        lang === 'sw'
+          ? 'Andika sababu ya kufuta cheti hiki cha bima. Ombi litatumwa kwa Checker kuidhinishwa.'
+          : 'Enter the justification to cancel this policy certificate. This request requires Maker-Checker approval.',
+      refCode: policyNo,
+      placeholder: lang === 'sw' ? 'Mfano: Mteja ameahirisha safari kabla ya mzigo kuondoka' : 'e.g. Customer cancelled dispatch prior to transit',
+      minLength: 5,
+      minLengthMessage: lang === 'sw' ? 'Sababu iwe na angalau herufi 5.' : 'Please enter at least 5 characters.',
+      confirmLabel: lang === 'sw' ? 'Tuma Ombi' : 'Submit Request',
+    })
+    if (!reason) return
     try {
-      const mc = await api.proposePolicyCancel(policyNo, reason.trim())
+      const mc = await api.proposePolicyCancel(policyNo, reason)
       notifySuccess(
         lang === 'sw'
           ? `Ombi la kufuta sera ${policyNo} (#${mc.id}) limetumwa kwa Checker.`
@@ -368,10 +379,21 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   }
 
   const handleProposeRefund = async (paymentId: number, paymentRef: string) => {
-    const reason = window.prompt(`Reason to refund ${paymentRef} (Maker-Checker required):`)
-    if (!reason || reason.trim().length < 5) return
+    const reason = await promptInput({
+      title: lang === 'sw' ? 'Ombi la Kurejesha Malipo (Refund)' : 'Request Premium Refund',
+      message:
+        lang === 'sw'
+          ? 'Andika sababu ya kurejesha malipo haya. Ombi litatumwa kwenye foleni ya Maker-Checker.'
+          : 'Provide the reason for refunding this payment. Maker-Checker approval is required before processing.',
+      refCode: paymentRef,
+      placeholder: lang === 'sw' ? 'Mfano: Malipo yamefanyika mara mbili / sera imefutwa' : 'e.g. Duplicate payment or cancelled shipment',
+      minLength: 5,
+      minLengthMessage: lang === 'sw' ? 'Sababu iwe na angalau herufi 5.' : 'Please enter at least 5 characters.',
+      confirmLabel: lang === 'sw' ? 'Tuma Ombi' : 'Submit Refund',
+    })
+    if (!reason) return
     try {
-      const mc = await api.proposePaymentRefund(paymentId, reason.trim())
+      const mc = await api.proposePaymentRefund(paymentId, reason)
       notifySuccess(
         lang === 'sw'
           ? `Ombi la kurejesha malipo ${paymentRef} (#${mc.id}) limetumwa kwa Checker.`
@@ -412,9 +434,15 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   }
 
   const handleResetDemo = async () => {
-    if (!window.confirm('Reset all demo shipments, payments, claims and handovers to the clean 3 sample records?')) {
-      return
-    }
+    const ok = await confirmAction({
+      title: lang === 'sw' ? 'Rejesha Data za Demo?' : 'Reset Demo Data?',
+      message:
+        lang === 'sw'
+          ? 'Mizigo, malipo, madai, na makabidhiano yote ya majaribio yatarejeshwa kwenye rekodi 3 safi za awali.'
+          : 'All test shipments, payments, claims, and handovers will be restored to the clean 3 sample records.',
+      confirmLabel: lang === 'sw' ? 'Ndiyo, Rejesha' : 'Reset Demo',
+    })
+    if (!ok) return
     try {
       const res = await api.resetDemoData()
       notifySuccess(res.message, { title: lang === 'sw' ? 'Demo Data Imerejeshwa' : 'Demo Data Reset' })

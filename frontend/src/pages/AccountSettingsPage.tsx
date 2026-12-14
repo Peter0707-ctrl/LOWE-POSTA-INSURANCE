@@ -13,7 +13,7 @@ interface Props {
 }
 
 export const AccountSettingsPage: React.FC<Props> = ({ lang, user, onUserUpdated, onSignedOutAll }) => {
-  const { notifySuccess, notifyError, notifyInfo } = useNotify()
+  const { notifySuccess, notifyError, notifyInfo, confirmAction } = useNotify()
   const [fullName, setFullName] = useState(user.full_name)
   const [email, setEmail] = useState(user.email)
   const [branchName, setBranchName] = useState(user.branch_name || '')
@@ -44,7 +44,15 @@ export const AccountSettingsPage: React.FC<Props> = ({ lang, user, onUserUpdated
   }, [])
 
   const handleLogoutAll = async () => {
-    if (!window.confirm('Sign out all active devices immediately?')) return
+    const ok = await confirmAction({
+      title: lang === 'sw' ? 'Toka Kwenye Vifaa Vyote?' : 'Sign Out All Devices?',
+      message:
+        lang === 'sw'
+          ? 'Vikao vyote vilivyo wazi kwenye simu na kompyuta nyingine vitafungwa mara moja.'
+          : 'Every active session on your phones and computers will be ended immediately.',
+      confirmLabel: lang === 'sw' ? 'Ndiyo, Funga Vyote' : 'Sign Out All',
+    })
+    if (!ok) return
     try {
       await api.logoutAll()
       if (onSignedOutAll) onSignedOutAll()

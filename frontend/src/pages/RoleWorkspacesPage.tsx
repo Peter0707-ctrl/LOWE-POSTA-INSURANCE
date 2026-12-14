@@ -81,7 +81,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   onNavigate,
   onOpenCustomerHandover,
 }) => {
-  const { notifySuccess, notifyError } = useNotify()
+  const { notifySuccess, notifyError, promptInput } = useNotify()
   const isSw = lang === 'sw'
 
   const [shipments, setShipments] = useState<ShipmentDetail[]>([])
@@ -266,10 +266,20 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   }
 
   const handleProposeCancel = async (policyNo: string) => {
-    const reason = window.prompt(`Reason to cancel ${policyNo} (Maker-Checker required):`)
-    if (!reason || reason.trim().length < 5) return
+    const reason = await promptInput({
+      title: isSw ? 'Ombi la Kufuta Sera (Maker-Checker)' : 'Request Policy Cancellation',
+      message: isSw
+        ? 'Andika sababu ya kufuta cheti hiki cha bima. Ombi litatumwa kwa Checker kuidhinishwa.'
+        : 'Enter the justification to cancel this policy certificate. Maker-Checker approval is required.',
+      refCode: policyNo,
+      placeholder: isSw ? 'Mfano: Mzigo haukusafirishwa' : 'e.g. Shipment cancelled before dispatch',
+      minLength: 5,
+      minLengthMessage: isSw ? 'Sababu iwe na angalau herufi 5.' : 'Please enter at least 5 characters.',
+      confirmLabel: isSw ? 'Tuma Ombi' : 'Submit Request',
+    })
+    if (!reason) return
     try {
-      const mc = await api.proposePolicyCancel(policyNo, reason.trim())
+      const mc = await api.proposePolicyCancel(policyNo, reason)
       notifySuccess(
         isSw
           ? `Ombi la kufuta sera ${policyNo} (#${mc.id}) limetumwa kwa Checker.`

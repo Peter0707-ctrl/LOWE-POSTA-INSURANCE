@@ -372,8 +372,8 @@ export const LandingPage: React.FC<Props> = ({
 
         <header className="landing-nav">
           <div className="brand-mark">
-            <div className="brand-badge" style={{ background: 'var(--secondary)' }}>
-              L
+            <div className="brand-badge brand-logo-badge on-dark">
+              <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
             </div>
             <div className="brand-text">
               <span className="brand-wordmark" style={{ color: '#FFFFFF' }}>
@@ -614,7 +614,9 @@ export const LandingPage: React.FC<Props> = ({
               <div className="aisle-cert-row">
                 <div className="aisle-cert-seal" aria-hidden="true">
                   <span className="aisle-seal-top">Certified</span>
-                  <div className="aisle-seal-circle">L</div>
+                  <div className="aisle-seal-circle aisle-seal-logo">
+                    <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
+                  </div>
                   <span className="aisle-seal-bottom">LÖWE × POSTA</span>
                 </div>
                 <p className="aisle-cert-text">

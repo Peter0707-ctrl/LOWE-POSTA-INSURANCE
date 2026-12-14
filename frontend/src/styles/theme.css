@@ -147,6 +147,41 @@ button, input, select, textarea {
   letter-spacing: 0.5px;
 }
 
+.brand-logo-badge {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  background: transparent;
+  padding: 1px;
+  border-radius: 10px;
+}
+
+.brand-logo-badge.on-dark {
+  background: #FFFFFF;
+  padding: 3px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
+.brand-logo-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.aisle-seal-logo {
+  background: #FFFFFF;
+  padding: 5px;
+  overflow: hidden;
+}
+
+.aisle-seal-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
 .brand-text {
   display: flex;
   flex-direction: column;
@@ -2100,8 +2135,9 @@ tr.selected-row {
   }
   .landing-nav .brand-badge,
   .auth-topbar .brand-badge {
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
     font-size: 15px;
   }
   .landing-nav-right {
@@ -2443,6 +2479,36 @@ tr.selected-row {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.03em;
+}
+
+.lip-notify-input-wrap {
+  margin-top: 14px;
+  text-align: left;
+}
+
+.lip-notify-input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 13.5px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.lip-notify-input:focus {
+  outline: none;
+  border-color: var(--secondary);
+  background: var(--card);
+  box-shadow: 0 0 0 3px rgba(36, 107, 158, 0.14);
+}
+
+.lip-notify-input-err {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--danger-text);
 }
 
 .lip-notify-actions {

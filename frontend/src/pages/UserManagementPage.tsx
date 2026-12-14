@@ -12,7 +12,7 @@ interface Props {
 }
 
 export const UserManagementPage: React.FC<Props> = ({ lang, currentUser }) => {
-  const { notifySuccess, notifyError } = useNotify()
+  const { notifySuccess, notifyError, promptInput } = useNotify()
   const [users, setUsers] = useState<ManagedUserOut[]>([])
   const [assignableRoles, setAssignableRoles] = useState<RoleCatalogItem[]>([])
   const [allRoles, setAllRoles] = useState<RoleCatalogItem[]>([])
@@ -143,15 +143,20 @@ export const UserManagementPage: React.FC<Props> = ({ lang, currentUser }) => {
   }
 
   const handleResetPassword = async (u: ManagedUserOut) => {
-    const nextPw = window.prompt(`Enter new password for ${u.username} (min 8 characters):`, 'Password123!')
+    const nextPw = await promptInput({
+      title: lang === 'sw' ? 'Weka Nenosiri Jipya' : 'Reset Staff Password',
+      message:
+        lang === 'sw'
+          ? `Weka nenosiri jipya kwa mtumiaji ${u.full_name} (angalau herufi 8).`
+          : `Enter a new password for ${u.full_name} (minimum 8 characters).`,
+      refCode: `@${u.username}`,
+      defaultValue: 'Password123!',
+      placeholder: lang === 'sw' ? 'Angalau herufi 8' : 'Minimum 8 characters',
+      minLength: 8,
+      minLengthMessage: lang === 'sw' ? 'Nenosiri liwe na angalau herufi 8.' : 'Password must be at least 8 characters long.',
+      confirmLabel: lang === 'sw' ? 'Badili Nenosiri' : 'Reset Password',
+    })
     if (!nextPw) return
-    if (nextPw.length < 8) {
-      notifyError(
-        lang === 'sw' ? 'Nenosiri liwe na angalau herufi 8.' : 'Password must be at least 8 characters long.',
-        { title: lang === 'sw' ? 'Nenosiri Fupi' : 'Invalid Password' }
-      )
-      return
-    }
     try {
       await api.adminResetPassword(u.id, nextPw)
       notifySuccess(

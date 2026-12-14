@@ -171,7 +171,16 @@ def serve_spa(full_path: str, request: Request):
                 media_type = "application/javascript; charset=utf-8"
             elif candidate.suffix == ".css":
                 media_type = "text/css; charset=utf-8"
-            cache = "public, max-age=31536000, immutable" if full_path.startswith("assets/") else "no-cache"
+            elif candidate.suffix == ".ico":
+                media_type = "image/x-icon"
+            elif candidate.suffix == ".png":
+                media_type = "image/png"
+            if full_path.startswith("assets/"):
+                cache = "public, max-age=31536000, immutable"
+            elif candidate.suffix in {".png", ".ico", ".svg", ".webp"}:
+                cache = "public, max-age=86400"
+            else:
+                cache = "no-cache"
             return _build_static_response(
                 candidate,
                 media_type or "application/octet-stream",

@@ -368,7 +368,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               if (!user) setGuestPage('landing')
             }}
           >
-            <div className="brand-badge">L</div>
+            <div className="brand-badge brand-logo-badge">
+              <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
+            </div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
@@ -431,7 +433,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               setGuestPage('landing')
             }}
           >
-            <div className="brand-badge">L</div>
+            <div className="brand-badge brand-logo-badge">
+              <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
+            </div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
@@ -509,7 +513,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               setGuestPage('landing')
             }}
           >
-            <div className="brand-badge">L</div>
+            <div className="brand-badge brand-logo-badge">
+              <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
+            </div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
@@ -616,7 +622,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       <aside className={`sidebar ${collapsed ? 'collapsed' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
           <div className="brand-mark">
-            <div className="brand-badge">L</div>
+            <div className="brand-badge brand-logo-badge">
+              <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
+            </div>
             {!collapsed && (
               <div className="brand-text">
                 <span className="brand-wordmark">LÖWE</span>
