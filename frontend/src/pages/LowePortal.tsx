@@ -19,6 +19,7 @@ import {
 import { CertificateModal } from '../components/CertificateModal'
 import { DocumentIcon, DownloadIcon, PlusIcon, PrintIcon, ShieldIcon, XIcon } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
+import { PaginationBar } from '../components/PaginationBar'
 import { rbac } from '../config/rbac'
 import { Lang, t } from '../i18n/translations'
 
@@ -42,6 +43,8 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   const [authorityRules, setAuthorityRules] = useState<AuthoritySummary[]>([])
   const [mcQueue, setMcQueue] = useState<MakerCheckerOut[]>([])
   const [auditLogs, setAuditLogs] = useState<AuditEventOut[]>([])
+  const [auditPage, setAuditPage] = useState(1)
+  const AUDIT_PAGE_SIZE = 20
   const [summary, setSummary] = useState<ReportSummary | null>(null)
   const [settlement, setSettlement] = useState<SettlementReport | null>(null)
   const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
@@ -1096,6 +1099,13 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                lang={lang}
+                page={auditPage}
+                pageSize={AUDIT_PAGE_SIZE}
+                totalItems={auditLogs.length}
+                onPageChange={setAuditPage}
+              />
             </div>
           </div>
 
@@ -1325,6 +1335,13 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                lang={lang}
+                page={auditPage}
+                pageSize={AUDIT_PAGE_SIZE}
+                totalItems={auditLogs.length}
+                onPageChange={setAuditPage}
+              />
             </div>
           )}
 
@@ -1343,7 +1360,9 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                     </tr>
                   </thead>
                   <tbody>
-                    {auditLogs.map((ev) => (
+                    {auditLogs
+                      .slice((auditPage - 1) * AUDIT_PAGE_SIZE, auditPage * AUDIT_PAGE_SIZE)
+                      .map((ev) => (
                       <tr key={ev.id}>
                         <td className="mono">{ev.created_at.slice(0, 19).replace('T', ' ')}</td>
                         <td>
@@ -1367,6 +1386,13 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   </tbody>
                 </table>
               </div>
+              <PaginationBar
+                lang={lang}
+                page={auditPage}
+                pageSize={AUDIT_PAGE_SIZE}
+                totalItems={auditLogs.length}
+                onPageChange={setAuditPage}
+              />
             </div>
           )}
         </>

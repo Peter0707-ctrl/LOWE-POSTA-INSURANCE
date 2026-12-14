@@ -1,8 +1,13 @@
+import gzip
+import mimetypes
 import uuid
 from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
 
 from app.core.config import settings
 from app.core.security_middleware import security_headers_and_rate_limit_middleware
@@ -80,6 +85,10 @@ origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
+    allow_origin_regex=(
+        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$"
+        r"|^https://[a-zA-Z0-9.-]+\.(devtunnels\.ms|trycloudflare\.com)$"
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -118,3 +127,55 @@ app.include_router(shipments.router)
 app.include_router(payments_policies.router)
 app.include_router(claims.router)
 app.include_router(admin_reports.router)
+
+# Serve built production React frontend from FastAPI using direct Response (exact Content-Length,
+# avoids BaseHTTPMiddleware + FileResponse streaming stalls over devtunnels.ms proxies) with
+# cached per-asset gzip compression (~72% smaller transfers on slow mobile networks).
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+COMPRESSIBLE_SUFFIXES = {".js", ".css", ".html", ".svg", ".json"}
+
+
+@lru_cache(maxsize=128)
+def _read_asset_bytes(file_path: str, _mtime_ns: int, compress: bool) -> bytes:
+    raw = Path(file_path).read_bytes()
+    return gzip.compress(raw, compresslevel=6) if compress else raw
+
+
+def _build_static_response(file_path: Path, media_type: str, cache: str, request: Request) -> Response:
+    accepts_gzip = "gzip" in (request.headers.get("accept-encoding") or "").lower()
+    use_gzip = accepts_gzip and file_path.suffix.lower() in COMPRESSIBLE_SUFFIXES
+    mtime_ns = file_path.stat().st_mtime_ns
+    body = _read_asset_bytes(str(file_path), mtime_ns, use_gzip)
+    headers = {
+        "Cache-Control": cache,
+        "Vary": "Accept-Encoding",
+    }
+    if use_gzip:
+        headers["Content-Encoding"] = "gzip"
+    return Response(content=body, media_type=media_type, headers=headers)
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def serve_spa(full_path: str, request: Request):
+    if full_path.startswith(("api/", "api", "docs", "redoc", "openapi.json")):
+        raise HTTPException(status_code=404, detail="Not found")
+    index_html = FRONTEND_DIST / "index.html"
+    if not index_html.is_file():
+        raise HTTPException(status_code=404, detail="Frontend build not found")
+    dist_root = FRONTEND_DIST.resolve()
+    if full_path:
+        candidate = (FRONTEND_DIST / full_path).resolve()
+        if candidate.is_file() and dist_root in candidate.parents:
+            media_type, _ = mimetypes.guess_type(str(candidate))
+            if candidate.suffix == ".js":
+                media_type = "application/javascript; charset=utf-8"
+            elif candidate.suffix == ".css":
+                media_type = "text/css; charset=utf-8"
+            cache = "public, max-age=31536000, immutable" if full_path.startswith("assets/") else "no-cache"
+            return _build_static_response(
+                candidate,
+                media_type or "application/octet-stream",
+                cache,
+                request,
+            )
+    return _build_static_response(index_html, "text/html; charset=utf-8", "no-cache", request)

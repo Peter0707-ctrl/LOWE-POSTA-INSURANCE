@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
   api,
   AuthoritySummary,
@@ -30,21 +30,58 @@ import {
   UserIcon,
   UsersIcon,
 } from './components/Icons'
+import { NetworkStatusBanner } from './components/NetworkStatusBanner'
 import { NotificationProvider, useNotify } from './components/NotificationProvider'
 import { canAccessSection, rbac } from './config/rbac'
 import { Lang, t } from './i18n/translations'
-import { AccountSettingsPage } from './pages/AccountSettingsPage'
-import { CustomerHandoverPage } from './pages/CustomerHandoverPage'
-import { DashboardView, NavSection } from './pages/DashboardView'
-import { IntegrationsPage } from './pages/IntegrationsPage'
-import { LandingPage } from './pages/LandingPage'
-import { LoginPage } from './pages/LoginPage'
-import { LowePortal } from './pages/LowePortal'
-import { PostaPortal } from './pages/PostaPortal'
-import { PublicTrackPage } from './pages/PublicTrackPage'
-import { RoleWorkspacesPage, WorkspaceSection } from './pages/RoleWorkspacesPage'
-import { UserManagementPage } from './pages/UserManagementPage'
-import { VerifyPolicyPage } from './pages/VerifyPolicyPage'
+import type { NavSection } from './pages/DashboardView'
+import type { WorkspaceSection } from './pages/RoleWorkspacesPage'
+
+const AccountSettingsPage = lazy(() =>
+  import('./pages/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage }))
+)
+const CustomerHandoverPage = lazy(() =>
+  import('./pages/CustomerHandoverPage').then((m) => ({ default: m.CustomerHandoverPage }))
+)
+const DashboardView = lazy(() =>
+  import('./pages/DashboardView').then((m) => ({ default: m.DashboardView }))
+)
+const IntegrationsPage = lazy(() =>
+  import('./pages/IntegrationsPage').then((m) => ({ default: m.IntegrationsPage }))
+)
+const LandingPage = lazy(() =>
+  import('./pages/LandingPage').then((m) => ({ default: m.LandingPage }))
+)
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+)
+const LowePortal = lazy(() =>
+  import('./pages/LowePortal').then((m) => ({ default: m.LowePortal }))
+)
+const PostaPortal = lazy(() =>
+  import('./pages/PostaPortal').then((m) => ({ default: m.PostaPortal }))
+)
+const PublicTrackPage = lazy(() =>
+  import('./pages/PublicTrackPage').then((m) => ({ default: m.PublicTrackPage }))
+)
+const RoleWorkspacesPage = lazy(() =>
+  import('./pages/RoleWorkspacesPage').then((m) => ({ default: m.RoleWorkspacesPage }))
+)
+const UserManagementPage = lazy(() =>
+  import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage }))
+)
+const VerifyPolicyPage = lazy(() =>
+  import('./pages/VerifyPolicyPage').then((m) => ({ default: m.VerifyPolicyPage }))
+)
+
+function PageLoader({ lang }: { lang: Lang }) {
+  return (
+    <div className="page-loader" role="status" aria-live="polite">
+      <div className="page-loader-spinner" aria-hidden="true" />
+      <span>{lang === 'sw' ? 'Inapakia...' : 'Loading...'}</span>
+    </div>
+  )
+}
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(() => (localStorage.getItem('lipcams_lang') as Lang) || 'en')
@@ -56,6 +93,7 @@ export default function App() {
 
   return (
     <NotificationProvider lang={lang}>
+      <NetworkStatusBanner lang={lang} />
       <AppContent lang={lang} changeLang={changeLang} />
     </NotificationProvider>
   )
@@ -320,36 +358,61 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     return (
       <div className="auth-page">
         <div className="auth-topbar">
-          <div className="brand-mark">
+          <div
+            className="brand-mark"
+            style={{ cursor: 'pointer' }}
+            onClick={() => {
+              window.history.replaceState({}, '', '/')
+              setHandoverToken('')
+              setHandoverTracking('')
+              if (!user) setGuestPage('landing')
+            }}
+          >
             <div className="brand-badge">L</div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
-          <div className="lang-toggle">
-            <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
-              EN
+          <div className="auth-topbar-right">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm auth-home-btn"
+              onClick={() => {
+                window.history.replaceState({}, '', '/')
+                setHandoverToken('')
+                setHandoverTracking('')
+                if (!user) setGuestPage('landing')
+              }}
+            >
+              {lang === 'sw' ? '← Rudi Mwanzo' : '← Back to Home'}
             </button>
-            <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
-              SW
-            </button>
+            <div className="lang-toggle">
+              <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
+                EN
+              </button>
+              <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
+                SW
+              </button>
+            </div>
           </div>
         </div>
-        <CustomerHandoverPage
-          lang={lang}
-          token={handoverToken}
-          trackingId={handoverTracking || undefined}
-          onBack={
-            user
-              ? () => {
-                  window.history.replaceState({}, '', '/')
-                  setHandoverToken('')
-                  setHandoverTracking('')
-                }
-              : undefined
-          }
-        />
+        <Suspense fallback={<PageLoader lang={lang} />}>
+          <CustomerHandoverPage
+            lang={lang}
+            token={handoverToken}
+            trackingId={handoverTracking || undefined}
+            onBack={
+              user
+                ? () => {
+                    window.history.replaceState({}, '', '/')
+                    setHandoverToken('')
+                    setHandoverTracking('')
+                  }
+                : undefined
+            }
+          />
+        </Suspense>
       </div>
     )
   }
@@ -358,31 +421,56 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     return (
       <div className="auth-page">
         <div className="auth-topbar">
-          <div className="brand-mark">
+          <div
+            className="brand-mark"
+            style={{ cursor: 'pointer' }}
+            onClick={() => {
+              window.history.replaceState({}, '', '/')
+              setPublicTrackMode(false)
+              setPublicTrackParam('')
+              setGuestPage('landing')
+            }}
+          >
             <div className="brand-badge">L</div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
-          <div className="lang-toggle">
-            <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
-              EN
+          <div className="auth-topbar-right">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm auth-home-btn"
+              onClick={() => {
+                window.history.replaceState({}, '', '/')
+                setPublicTrackMode(false)
+                setPublicTrackParam('')
+                setGuestPage('landing')
+              }}
+            >
+              {lang === 'sw' ? '← Rudi Mwanzo' : '← Back to Home'}
             </button>
-            <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
-              SW
-            </button>
+            <div className="lang-toggle">
+              <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
+                EN
+              </button>
+              <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
+                SW
+              </button>
+            </div>
           </div>
         </div>
-        <PublicTrackPage
-          lang={lang}
-          initialTrackingId={publicTrackParam}
-          onBack={() => {
-            window.history.replaceState({}, '', '/')
-            setPublicTrackMode(false)
-            setPublicTrackParam('')
-          }}
-        />
+        <Suspense fallback={<PageLoader lang={lang} />}>
+          <PublicTrackPage
+            lang={lang}
+            initialTrackingId={publicTrackParam}
+            onBack={() => {
+              window.history.replaceState({}, '', '/')
+              setPublicTrackMode(false)
+              setPublicTrackParam('')
+            }}
+          />
+        </Suspense>
       </div>
     )
   }
@@ -391,62 +479,87 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
   if (!booting && !user) {
     if (guestPage === 'landing') {
       return (
-        <LandingPage
-          lang={lang}
-          onChangeLang={changeLang}
-          onOpenLogin={() => setGuestPage('login')}
-          onTrackSubmit={(trk) => {
-            setPublicTrackParam(trk)
-            setPublicTrackMode(true)
-          }}
-          onVerifySubmit={(pol) => {
-            setVerifyPolicyParam(pol)
-            setGuestPage('verify')
-          }}
-        />
+        <Suspense fallback={<PageLoader lang={lang} />}>
+          <LandingPage
+            lang={lang}
+            onChangeLang={changeLang}
+            onOpenLogin={() => setGuestPage('login')}
+            onTrackSubmit={(trk) => {
+              setPublicTrackParam(trk)
+              setPublicTrackMode(true)
+            }}
+            onVerifySubmit={(pol) => {
+              setVerifyPolicyParam(pol)
+              setGuestPage('verify')
+            }}
+          />
+        </Suspense>
       )
     }
 
     return (
       <div className="auth-page">
         <div className="auth-topbar">
-          <div className="brand-mark" style={{ cursor: 'pointer' }} onClick={() => setGuestPage('landing')}>
+          <div
+            className="brand-mark"
+            style={{ cursor: 'pointer' }}
+            onClick={() => {
+              window.history.replaceState({}, '', '/')
+              setVerifyPolicyParam('')
+              setGuestPage('landing')
+            }}
+          >
             <div className="brand-badge">L</div>
             <div className="brand-text">
               <span className="brand-wordmark">LÖWE LIPCAMS</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
-          <div className="lang-toggle">
-            <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
-              EN
+          <div className="auth-topbar-right">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm auth-home-btn"
+              onClick={() => {
+                window.history.replaceState({}, '', '/')
+                setVerifyPolicyParam('')
+                setGuestPage('landing')
+              }}
+            >
+              {lang === 'sw' ? '← Rudi Mwanzo' : '← Back to Home'}
             </button>
-            <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
-              SW
-            </button>
+            <div className="lang-toggle">
+              <button className={lang === 'en' ? 'active' : ''} onClick={() => changeLang('en')}>
+                EN
+              </button>
+              <button className={lang === 'sw' ? 'active' : ''} onClick={() => changeLang('sw')}>
+                SW
+              </button>
+            </div>
           </div>
         </div>
 
-        {guestPage === 'verify' ? (
-          <VerifyPolicyPage
-            lang={lang}
-            initialPolicyNo={verifyPolicyParam}
-            onBack={() => {
-              window.history.replaceState({}, '', '/')
-              setVerifyPolicyParam('')
-              setGuestPage('landing')
-            }}
-          />
-        ) : (
-          <LoginPage
-            lang={lang}
-            sessionNotice={sessionNotice}
-            onAuthenticated={handleAuth}
-            onOpenVerify={() => setGuestPage('verify')}
-            onOpenTrack={() => setPublicTrackMode(true)}
-            onBackHome={() => setGuestPage('landing')}
-          />
-        )}
+        <Suspense fallback={<PageLoader lang={lang} />}>
+          {guestPage === 'verify' ? (
+            <VerifyPolicyPage
+              lang={lang}
+              initialPolicyNo={verifyPolicyParam}
+              onBack={() => {
+                window.history.replaceState({}, '', '/')
+                setVerifyPolicyParam('')
+                setGuestPage('landing')
+              }}
+            />
+          ) : (
+            <LoginPage
+              lang={lang}
+              sessionNotice={sessionNotice}
+              onAuthenticated={handleAuth}
+              onOpenVerify={() => setGuestPage('verify')}
+              onOpenTrack={() => setPublicTrackMode(true)}
+              onBackHome={() => setGuestPage('landing')}
+            />
+          )}
+        </Suspense>
 
         <footer className="app-subtle-footer">
           <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · LIPCAMS</span>
@@ -798,61 +911,63 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         </header>
 
         <main className="page-body">
-          {section === 'dashboard' && user && (
-            <DashboardView
-              lang={lang}
-              userName={user.full_name}
-              userRole={user.role}
-              userBranch={user.branch_name}
-              onNavigate={navigate}
-            />
-          )}
-          {section === 'shipments' && (
-            <PostaPortal
-              lang={lang}
-              userBranch={user?.branch_name}
-              onOpenCustomerHandover={(tok) => setHandoverToken(tok)}
-            />
-          )}
-          {(section === 'handover_desk' ||
-            section === 'quote_calc' ||
-            section === 'policies' ||
-            section === 'settlement' ||
-            section === 'evidence' ||
-            section === 'analytics' ||
-            section === 'sms_log') &&
-            user && (
-              <RoleWorkspacesPage
+          <Suspense fallback={<PageLoader lang={lang} />}>
+            {section === 'dashboard' && user && (
+              <DashboardView
                 lang={lang}
-                section={section as WorkspaceSection}
-                user={user}
+                userName={user.full_name}
+                userRole={user.role}
+                userBranch={user.branch_name}
                 onNavigate={navigate}
+              />
+            )}
+            {section === 'shipments' && (
+              <PostaPortal
+                lang={lang}
+                userBranch={user?.branch_name}
                 onOpenCustomerHandover={(tok) => setHandoverToken(tok)}
               />
             )}
-          {(section === 'underwriting' ||
-            section === 'payments' ||
-            section === 'claims' ||
-            section === 'admin' ||
-            section === 'audit') &&
-            user && (
-              <LowePortal lang={lang} section={section} user={user} authority={authority} />
+            {(section === 'handover_desk' ||
+              section === 'quote_calc' ||
+              section === 'policies' ||
+              section === 'settlement' ||
+              section === 'evidence' ||
+              section === 'analytics' ||
+              section === 'sms_log') &&
+              user && (
+                <RoleWorkspacesPage
+                  lang={lang}
+                  section={section as WorkspaceSection}
+                  user={user}
+                  onNavigate={navigate}
+                  onOpenCustomerHandover={(tok) => setHandoverToken(tok)}
+                />
+              )}
+            {(section === 'underwriting' ||
+              section === 'payments' ||
+              section === 'claims' ||
+              section === 'admin' ||
+              section === 'audit') &&
+              user && (
+                <LowePortal lang={lang} section={section} user={user} authority={authority} />
+              )}
+            {section === 'users' && user && <UserManagementPage lang={lang} currentUser={user} />}
+            {section === 'integrations' && <IntegrationsPage lang={lang} />}
+            {section === 'verify' && <VerifyPolicyPage lang={lang} initialPolicyNo={verifyPolicyParam} />}
+            {section === 'account' && user && (
+              <AccountSettingsPage
+                lang={lang}
+                user={user}
+                onUserUpdated={(updated) => setUser(updated)}
+                onSignedOutAll={() =>
+                  forceLocalLogout(
+                    lang === 'sw' ? 'Umeondolewa kwenye vifaa vyote.' : 'Signed out from all active devices.'
+                  )
+                }
+              />
             )}
-          {section === 'users' && user && <UserManagementPage lang={lang} currentUser={user} />}
-          {section === 'integrations' && <IntegrationsPage lang={lang} />}
-          {section === 'verify' && <VerifyPolicyPage lang={lang} initialPolicyNo={verifyPolicyParam} />}
-          {section === 'account' && user && (
-            <AccountSettingsPage
-              lang={lang}
-              user={user}
-              onUserUpdated={(updated) => setUser(updated)}
-              onSignedOutAll={() =>
-                forceLocalLogout(
-                  lang === 'sw' ? 'Umeondolewa kwenye vifaa vyote.' : 'Signed out from all active devices.'
-                )
-              }
-            />
-          )}
+          </Suspense>
         </main>
 
         <footer className="app-subtle-footer">

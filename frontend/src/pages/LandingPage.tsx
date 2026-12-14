@@ -8,7 +8,7 @@ import {
   ShieldIcon,
   XIcon,
 } from '../components/Icons'
-import { ALL_POSTA_BRANCHES, POSTA_REGIONS, PostaRegion } from '../data/postaBranches'
+import { POSTA_REGIONS, PostaRegion } from '../data/postaBranches'
 import { Lang, t } from '../i18n/translations'
 
 interface Props {
@@ -30,25 +30,7 @@ export const LandingPage: React.FC<Props> = ({
   const [query, setQuery] = useState('')
   const [footerPolicy, setFooterPolicy] = useState('')
   const [heroRegion, setHeroRegion] = useState<PostaRegion | null>(null)
-  const [selectedRegionId, setSelectedRegionId] = useState<string>('dar')
-  const [zoneFilter, setZoneFilter] = useState<'ALL' | 'Mainland' | 'Zanzibar'>('ALL')
-  const [branchSearch, setBranchSearch] = useState('')
   const isSw = lang === 'sw'
-
-  const filteredRegions = POSTA_REGIONS.filter((r) => {
-    if (zoneFilter !== 'ALL' && r.zone !== zoneFilter) return false
-    if (!branchSearch.trim()) return true
-    const q = branchSearch.toLowerCase()
-    return (
-      r.name.toLowerCase().includes(q) ||
-      r.branches.some((b) => b.toLowerCase().includes(q))
-    )
-  })
-
-  const activeDirRegion =
-    filteredRegions.find((r) => r.id === selectedRegionId) ||
-    filteredRegions[0] ||
-    POSTA_REGIONS[0]
 
   const handleDockSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -304,10 +286,7 @@ export const LandingPage: React.FC<Props> = ({
                   key={h.id}
                   transform={`translate(${h.x}, ${h.y})`}
                   className="posta-map-node"
-                  onClick={() => {
-                    setHeroRegion(h)
-                    setSelectedRegionId(h.id)
-                  }}
+                  onClick={() => setHeroRegion(h)}
                 >
                   <title>{`${h.name} (${h.branches.length} POSTA branches)`}</title>
                   <circle r="15" fill="transparent" />
@@ -530,96 +509,6 @@ export const LandingPage: React.FC<Props> = ({
               <p className="muted">{st.desc}</p>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* Nationwide Tanzania & Zanzibar POSTA Branch Explorer */}
-      <section className="landing-section" id="posta-branches">
-        <div className="landing-section-head">
-          <h2>
-            {isSw
-              ? 'Mtandao wa Matawi ya POSTA Tanzania & Zanzibar'
-              : 'POSTA Branches Across Tanzania & Zanzibar'}
-          </h2>
-          <p className="muted">
-            {isSw
-              ? `Mikoa yote ${POSTA_REGIONS.length} na matawi ${ALL_POSTA_BRANCHES.length}+ ya POSTA yaliyounganishwa kutuma na kupokea mizigo yenye bima. Bofya mkoa wowote kuona matawi yake.`
-              : `All ${POSTA_REGIONS.length} regions and ${ALL_POSTA_BRANCHES.length}+ POSTA branches connected nationwide to send and receive insured parcels. Click any region to view its branches.`}
-          </p>
-        </div>
-
-        <div className="card branch-explorer-card">
-          <div className="branch-explorer-top">
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {(
-                [
-                  ['ALL', isSw ? `Yote (${POSTA_REGIONS.length})` : `All Regions (${POSTA_REGIONS.length})`],
-                  ['Mainland', isSw ? 'Tanzania Bara (26)' : 'Tanzania Mainland (26)'],
-                  ['Zanzibar', isSw ? 'Zanzibar (Unguja & Pemba)' : 'Zanzibar (Unguja & Pemba)'],
-                ] as const
-              ).map(([z, lbl]) => (
-                <button
-                  key={z}
-                  type="button"
-                  className={`btn btn-sm ${zoneFilter === z ? 'btn-primary' : 'btn-outline'}`}
-                  onClick={() => setZoneFilter(z)}
-                >
-                  {lbl}
-                </button>
-              ))}
-            </div>
-            <input
-              style={{ maxWidth: 270 }}
-              value={branchSearch}
-              onChange={(e) => setBranchSearch(e.target.value)}
-              placeholder={isSw ? 'Tafuta mkoa au tawi (mf. Kariakoo, Wete)...' : 'Search region or branch (e.g. Kariakoo, Wete)...'}
-            />
-          </div>
-
-          <div className="branch-region-pills">
-            {filteredRegions.map((r) => (
-              <button
-                key={r.id}
-                type="button"
-                className={`region-pill ${activeDirRegion?.id === r.id ? 'active' : ''}`}
-                onClick={() => setSelectedRegionId(r.id)}
-              >
-                <span>{r.name}</span>
-                <span className="region-pill-count">{r.branches.length}</span>
-              </button>
-            ))}
-          </div>
-
-          {activeDirRegion && (
-            <div className="branch-detail-panel">
-              <div className="branch-detail-head">
-                <div>
-                  <h3>
-                    {activeDirRegion.name} — {activeDirRegion.branches.length}{' '}
-                    {isSw ? 'Matawi ya POSTA' : 'POSTA Branches'}
-                  </h3>
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    {activeDirRegion.zone === 'Zanzibar'
-                      ? isSw
-                        ? 'Zanzibar · Kila tawi linatuma na kupokea mizigo yenye bima ya LIPCAMS'
-                        : 'Zanzibar Archipelago · Every branch sends & receives LIPCAMS-insured parcels'
-                      : isSw
-                      ? 'Tanzania Bara · Kila tawi linatuma na kupokea mizigo yenye bima ya LIPCAMS'
-                      : 'Tanzania Mainland · Every branch sends & receives LIPCAMS-insured parcels'}
-                  </div>
-                </div>
-                <span className="pill Approved">{isSw ? 'Tuma & Pokea' : 'Send & Receive'}</span>
-              </div>
-              <div className="branch-chips-grid">
-                {activeDirRegion.branches.map((br) => (
-                  <div key={br} className="branch-item-chip">
-                    <span className="branch-dot" aria-hidden="true" />
-                    <span>{br}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
       </section>
 

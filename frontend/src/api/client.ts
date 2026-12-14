@@ -1,3 +1,5 @@
+import { compressFormDataImages, compressImageIfNeeded } from '../utils/imageCompress'
+
 export interface UserSummary {
   id: number
   username: string
@@ -457,8 +459,23 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
   const raw = err instanceof Error ? err.message : typeof err === 'string' ? err : ''
   const lower = raw.toLowerCase()
 
+  const isTimeout =
+    lower.includes('request timed out') ||
+    lower.includes('aborterror') ||
+    lower.includes('signal is aborted')
+
+  if (isTimeout) {
+    return {
+      title: isSw ? 'Mtandao Uko Polepole' : 'Slow Network Timeout',
+      message: isSw
+        ? 'Muunganisho wa mtandao umechukua muda mrefu kujibu. Tafadhali hakikisha mtandao wako upo sawa kisha jaribu tena.'
+        : 'The network took too long to respond. Please check your signal strength and try again.',
+    }
+  }
+
   const isNetwork =
     !raw ||
+    lower.includes('offline') ||
     lower.includes('failed to fetch') ||
     lower.includes('networkerror') ||
     lower.includes('network request failed') ||
@@ -565,22 +582,70 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
   }
 }
 
+const RETRYABLE_STATUSES = new Set([502, 503, 504])
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
+
+async function fetchWithTimeout(
+  path: string,
+  options: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(path, { ...options, signal: controller.signal })
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError('Network offline', 0)
+  }
+
   const token = getStoredToken()
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string> | undefined),
   }
-  if (!(options.body instanceof FormData) && !headers['Content-Type']) {
+  const isFormData = options.body instanceof FormData
+  if (options.body && !isFormData && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json'
   }
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  let res: Response
-  try {
-    res = await fetch(path, { ...options, headers })
-  } catch {
+  const method = (options.method || 'GET').toUpperCase()
+  const maxRetries = method === 'GET' ? 2 : 0
+  const timeoutMs = isFormData ? 45000 : 20000
+
+  let res: Response | null = null
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      res = await fetchWithTimeout(path, { ...options, headers }, timeoutMs)
+      if (RETRYABLE_STATUSES.has(res.status) && attempt < maxRetries) {
+        await sleep(600 * (attempt + 1))
+        continue
+      }
+      break
+    } catch (err) {
+      const isAbort = err instanceof DOMException && err.name === 'AbortError'
+      if (attempt < maxRetries) {
+        await sleep(650 * (attempt + 1))
+        continue
+      }
+      if (isAbort) {
+        throw new ApiError('Request timed out', 0)
+      }
+      throw new ApiError('Failed to fetch', 0)
+    }
+  }
+
+  if (!res) {
     throw new ApiError('Failed to fetch', 0)
   }
 
@@ -654,9 +719,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ current_password, new_password }),
     }),
-  uploadAvatar: (file: File) => {
+  uploadAvatar: async (file: File) => {
+    const optimized = await compressImageIfNeeded(file, {
+      maxDimension: 512,
+      quality: 0.8,
+      minSizeBytes: 60 * 1024,
+    })
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', optimized, optimized.name)
     return request<UserSummary>('/api/v1/auth/me/avatar', { method: 'POST', body: fd })
   },
   removeAvatar: () => request<UserSummary>('/api/v1/auth/me/avatar', { method: 'DELETE' }),
@@ -699,9 +769,10 @@ export const api = {
 
   listPlans: () => request<{ contract_version: string; plans: CoveragePlanOut[] }>('/api/v1/plans'),
 
-  uploadShipmentMedia: (shipmentId: number, file: File, stage = 'DISPATCH', caption?: string) => {
+  uploadShipmentMedia: async (shipmentId: number, file: File, stage = 'DISPATCH', caption?: string) => {
+    const optimized = await compressImageIfNeeded(file, { maxDimension: 1280, quality: 0.76 })
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', optimized, optimized.name)
     fd.append('stage', stage)
     if (caption) fd.append('caption', caption)
     return request<ShipmentMediaOut>(`/api/v1/shipments/${shipmentId}/media`, { method: 'POST', body: fd })
@@ -725,8 +796,9 @@ export const api = {
   getPublicHandoverByTracking: (trackingId: string) =>
     request<PublicHandoverInfo>(`/api/v1/handover/track/${encodeURIComponent(trackingId)}`),
 
-  confirmPublicHandover: (token: string, formData: FormData) =>
-    request<{
+  confirmPublicHandover: async (token: string, formData: FormData) => {
+    const optimizedFd = await compressFormDataImages(formData, { maxDimension: 1280, quality: 0.76 })
+    return request<{
       status: string
       delivery_status: string
       confirmed_at: string
@@ -734,11 +806,13 @@ export const api = {
       photos_saved: number
     }>(`/api/v1/handover/${encodeURIComponent(token)}/confirm`, {
       method: 'POST',
-      body: formData,
-    }),
+      body: optimizedFd,
+    })
+  },
 
-  assistedCounterHandover: (shipmentId: number, formData: FormData) =>
-    request<{
+  assistedCounterHandover: async (shipmentId: number, formData: FormData) => {
+    const optimizedFd = await compressFormDataImages(formData, { maxDimension: 1280, quality: 0.76 })
+    return request<{
       status: string
       handover_mode: string
       delivery_status: string
@@ -747,8 +821,9 @@ export const api = {
       photos_saved: number
     }>(`/api/v1/shipments/${shipmentId}/handover/assisted`, {
       method: 'POST',
-      body: formData,
-    }),
+      body: optimizedFd,
+    })
+  },
 
   downloadParcelLabel: async (shipmentId: number, trackingId: string) => {
     const token = getStoredToken()
@@ -825,9 +900,10 @@ export const api = {
     request<ClaimOut>('/api/v1/claims/notices', { method: 'POST', body: JSON.stringify(payload) }),
   updateClaim: (claimId: number, payload: Record<string, unknown>) =>
     request<ClaimOut>(`/api/v1/claims/${claimId}`, { method: 'PATCH', body: JSON.stringify(payload) }),
-  uploadClaimDoc: (claimId: number, file: File) => {
+  uploadClaimDoc: async (claimId: number, file: File) => {
+    const optimized = await compressImageIfNeeded(file, { maxDimension: 1400, quality: 0.78 })
     const fd = new FormData()
-    fd.append('file', file)
+    fd.append('file', optimized, optimized.name)
     return request<ClaimOut>(`/api/v1/claims/${claimId}/documents`, { method: 'POST', body: fd })
   },
 

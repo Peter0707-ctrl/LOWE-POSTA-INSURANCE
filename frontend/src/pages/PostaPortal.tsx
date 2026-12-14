@@ -14,6 +14,7 @@ import { ContractModal } from '../components/ContractModal'
 import { HandoverQrModal } from '../components/HandoverQrModal'
 import { CameraIcon, DocumentIcon, DownloadIcon, PlusIcon, ShieldIcon, XIcon } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
+import { PaginationBar } from '../components/PaginationBar'
 import { ALL_POSTA_BRANCHES } from '../data/postaBranches'
 import { Lang, t } from '../i18n/translations'
 
@@ -42,6 +43,8 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
   const [contractVersion, setContractVersion] = useState('LIPCAMS-CONTRACT-v1.0')
   const [searchQ, setSearchQ] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [page, setPage] = useState(1)
+  const PAGE_SIZE = 15
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showTariffModal, setShowTariffModal] = useState(false)
   const [showContractModal, setShowContractModal] = useState(false)
@@ -304,6 +307,9 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
       s.destination.toLowerCase().includes(q)
     )
   })
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const currentPage = Math.min(page, totalPages)
+  const paginatedShipments = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
 
   return (
     <div>
@@ -332,13 +338,19 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
           <input
             style={{ maxWidth: 300 }}
             value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
+            onChange={(e) => {
+              setSearchQ(e.target.value)
+              setPage(1)
+            }}
             placeholder="Search tracking ID, reference, sender, route..."
           />
           <select
             style={{ width: 160 }}
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setStatusFilter(e.target.value)
+              setPage(1)
+            }}
           >
             <option value="">All statuses</option>
             <option value="Pending">Pending</option>
@@ -373,14 +385,14 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
               </tr>
             </thead>
             <tbody>
-              {filtered.length === 0 ? (
+              {paginatedShipments.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="muted">
                     No shipments found.
                   </td>
                 </tr>
               ) : (
-                filtered.map((s) => (
+                paginatedShipments.map((s) => (
                   <tr key={s.id}>
                     <td className="mono">
                       <strong>{s.posta_tracking_id}</strong>
@@ -472,6 +484,13 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          lang={lang}
+          page={currentPage}
+          pageSize={PAGE_SIZE}
+          totalItems={filtered.length}
+          onPageChange={setPage}
+        />
       </div>
 
       {/* New Shipment Modal */}
