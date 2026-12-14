@@ -1,0 +1,56 @@
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+DATA_DIR = BASE_DIR / "data"
+UPLOADS_DIR = DATA_DIR / "uploads"
+CERTIFICATES_DIR = DATA_DIR / "certificates"
+AVATARS_DIR = DATA_DIR / "avatars"
+MEDIA_DIR = DATA_DIR / "shipment_media"
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=str(BASE_DIR / ".env"), extra="ignore")
+
+    APP_NAME: str = "LIPCAMS — LÖWE Parcel & Cargo Insurance Management System"
+    APP_VERSION: str = "1.0.0"
+    ENVIRONMENT: str = "development"
+
+    DATABASE_URL: str = f"sqlite:///{(DATA_DIR / 'lipcams.db').as_posix()}"
+    SECRET_KEY: str = "lipcams-dev-secret-change-in-production-9a8f7c6e5d4b3a21"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
+    SESSION_IDLE_TIMEOUT_MINUTES: int = 15
+    MAX_LOGIN_ATTEMPTS: int = 5
+    LOGIN_LOCKOUT_MINUTES: int = 15
+    MAX_OTP_ATTEMPTS: int = 5
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_AUTH_PER_MIN: int = 20
+    RATE_LIMIT_API_PER_MIN: int = 180
+    JWT_ALGORITHM: str = "HS256"
+
+    # Toggle demo quick-role switcher for POSTA/NIC presentations (set False in production)
+    ENABLE_DEMO_QUICK_LOGIN: bool = True
+
+    # Default POSTA API integration client credentials (configurable in production)
+    POSTA_DEMO_API_KEY: str = "lipcams_posta_sandbox_key_2026"
+    POSTA_WEBHOOK_SECRET: str = "lipcams_posta_webhook_hmac_secret_2026"
+
+    # Principal insurer placeholder until signed DUA agreement
+    PRINCIPAL_INSURER_NAME: str = "National Insurance Corporation (NIC) — Pending Formal DUA"
+    DEFAULT_WORDING_VERSION: str = "LIPCAMS-PC-WDG-v1.0-DRAFT"
+    DEFAULT_CONTRACT_VERSION: str = "LIPCAMS-CONTRACT-v1.0"
+    PUBLIC_VERIFY_BASE_URL: str = "http://localhost:5173/verify"
+    PUBLIC_HANDOVER_BASE_URL: str = "http://localhost:5173/handover"
+    HANDOVER_OTP_TTL_MINUTES: int = 30
+
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+
+
+settings = Settings()
+
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+CERTIFICATES_DIR.mkdir(parents=True, exist_ok=True)
+AVATARS_DIR.mkdir(parents=True, exist_ok=True)
+MEDIA_DIR.mkdir(parents=True, exist_ok=True)
