@@ -22,8 +22,8 @@ export const LoginPage: React.FC<Props> = ({
   onBackHome,
 }) => {
   const { notifyError } = useNotify()
-  const [username, setUsername] = useState('posta_officer')
-  const [password, setPassword] = useState('Password123!')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
   const [mfaCode, setMfaCode] = useState('')
   const [websiteHp, setWebsiteHp] = useState('')
   const [loading, setLoading] = useState(false)
@@ -36,6 +36,10 @@ export const LoginPage: React.FC<Props> = ({
       .then((res) => {
         setDemoMode(res.demo_mode)
         setPersonas(res.personas)
+        if (res.demo_mode) {
+          setUsername((prev) => prev || 'posta_officer')
+          setPassword((prev) => prev || 'Password123!')
+        }
       })
       .catch(() => {})
   }, [])
@@ -151,32 +155,43 @@ export const LoginPage: React.FC<Props> = ({
         </div>
 
         <div className="card">
-          <h2>{t(lang, 'demo_personas_title')}</h2>
-          <p className="muted" style={{ marginTop: 0 }}>
-            {t(lang, 'demo_personas_sub')}
-          </p>
-
           {demoMode ? (
-            <div className="persona-grid">
-              {personas.map((p) => (
-                <button
-                  key={p.username}
-                  type="button"
-                  className="persona-btn"
-                  disabled={loading}
-                  onClick={() => handleQuickLogin(p.username)}
-                >
-                  <strong>{p.full_name}</strong>
-                  <span className="mono">
-                    {p.role} · {p.portal.toUpperCase()}
-                  </span>
-                </button>
-              ))}
-            </div>
+            <>
+              <h2>{t(lang, 'demo_personas_title')}</h2>
+              <p className="muted" style={{ marginTop: 0 }}>
+                {t(lang, 'demo_personas_sub')}
+              </p>
+              <div className="persona-grid">
+                {personas.map((p) => (
+                  <button
+                    key={p.username}
+                    type="button"
+                    className="persona-btn"
+                    disabled={loading}
+                    onClick={() => handleQuickLogin(p.username)}
+                  >
+                    <strong>{p.full_name}</strong>
+                    <span className="mono">
+                      {p.role} · {p.portal.toUpperCase()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </>
           ) : (
-            <div className="notice">
-              Demo quick-login is disabled in this environment. Sign in with your assigned credentials.
-            </div>
+            <>
+              <h2>{lang === 'sw' ? 'Ufikiaji wa Watumishi Walioidhinishwa' : 'Authorized Staff Access'}</h2>
+              <p className="muted" style={{ marginTop: 0 }}>
+                {lang === 'sw'
+                  ? 'Tumia taarifa za kuingia ulizopewa na msimamizi wako wa LÖWE au POSTA. Akaunti mpya huundwa na Administrators pekee.'
+                  : 'Sign in using the credentials issued by your LÖWE or POSTA Administrator. New accounts are provisioned by Administrators only.'}
+              </p>
+              <div className="notice">
+                {lang === 'sw'
+                  ? 'Kwa usalama wako, session hufungwa kiotomatiki baada ya dakika 15 bila matumizi. Tafadhali usishirikishe nenosiri lako au msimbo wa MFA na mtu yeyote.'
+                  : 'For your protection, inactive sessions sign out automatically after 15 minutes. Never share your password or MFA code with anyone.'}
+              </div>
+            </>
           )}
 
           <div className="smallprint" style={{ marginTop: 14 }}>
