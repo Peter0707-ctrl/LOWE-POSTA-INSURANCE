@@ -32,3 +32,4 @@ frontend/.vite/
 .DS_Store
 Thumbs.db
 *.log
+deploy_packages/

@@ -205,7 +205,7 @@ export const EServicePage: React.FC<Props> = ({
           <div className="card-header" style={{ marginBottom: 10 }}>
             <div>
               <h2 style={{ marginBottom: 4 }}>
-                {isSw ? 'LIPCAMS e-Service (Huduma za Wateja)' : 'LIPCAMS Customer e-Service'}
+                {isSw ? 'LÖWE e-Service (Huduma za Wateja)' : 'LÖWE Customer e-Service'}
               </h2>
               <p className="muted" style={{ margin: 0 }}>
                 {isSw

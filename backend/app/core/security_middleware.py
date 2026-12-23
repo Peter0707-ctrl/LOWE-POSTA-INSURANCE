@@ -54,12 +54,15 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
-def _get_client_ip(request: Request) -> str:
+def get_client_ip(request: Request) -> str:
     """Resolve client IP safely behind cPanel/Nginx/Cloudflare reverse proxy."""
     forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
     if forwarded:
         return forwarded.split(",")[0].strip()[:64]
     return (request.client.host if request.client else "unknown")[:64]
+
+
+_get_client_ip = get_client_ip
 
 
 def _is_strict_endpoint(path: str, method: str) -> bool:

@@ -1,10 +1,15 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
+  esbuild: {
+    // Strip console logs & debugger statements in production builds (hardening against info leakage)
+    drop: mode === 'production' ? ['console', 'debugger'] : [],
+  },
   build: {
     target: 'es2020',
+    sourcemap: false,
     cssCodeSplit: true,
     rollupOptions: {
       output: {
@@ -34,4 +39,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

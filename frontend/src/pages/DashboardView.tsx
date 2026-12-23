@@ -72,8 +72,16 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
         setClaims(cl)
         setAuditLogs(aud)
       })
-      .catch(() => {})
-  }, [isClaimsOfficer, isAuditor])
+      .catch((err) => {
+        // 401 is already handled globally by the session-expiry logout flow
+        if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 401) {
+          return
+        }
+        notifyError(err, {
+          title: lang === 'sw' ? 'Taarifa Hazikupatikana' : 'Could Not Load Dashboard',
+        })
+      })
+  }, [isClaimsOfficer, isAuditor, lang, notifyError])
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault()

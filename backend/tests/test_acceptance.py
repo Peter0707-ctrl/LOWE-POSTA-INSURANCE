@@ -892,6 +892,93 @@ def test_letter_550_pricing_mark_handed_over_eservice_and_security_hardening(cli
     assert "x-powered-by" not in hp.headers
 
 
+def test_session_security_revocation_and_traversal_hardening(client: TestClient):
+    """Verify strict server-side session expiry, sid requirement, revocation on password/role/deactivation, and avatar traversal block."""
+    from datetime import datetime, timedelta, timezone
+    import jwt as pyjwt
+    from app.db.database import get_db
+
+    # 1. Forged/legacy JWT without `sid` is strictly rejected (401)
+    now = datetime.now(timezone.utc)
+    no_sid_token = pyjwt.encode(
+        {
+            "sub": "posta_officer",
+            "uid": 1,
+            "role": "posta_branch",
+            "portal": "posta",
+            "iat": now,
+            "exp": now + timedelta(minutes=30),
+        },
+        settings.SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
+    )
+    r_nosid = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {no_sid_token}"})
+    assert r_nosid.status_code == 401
+
+    # 2. Password change immediately revokes other active sessions while keeping current session alive
+    h1 = _login(client, "posta_officer")
+    h2 = _login(client, "posta_officer")
+    assert client.get("/api/v1/auth/me", headers=h1).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=h2).status_code == 200
+
+    cp = client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "Password123!", "new_password": "NewStrongPassword!9"},
+        headers=h1,
+    )
+    assert cp.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=h1).status_code == 200
+    assert client.get("/api/v1/auth/me", headers=h2).status_code == 401
+
+    # 3. Absolute max session lifetime enforced even if last_activity_at is fresh
+    override = app.dependency_overrides[get_db]
+    db = next(override())
+    try:
+        sess = db.query(UserSession).filter(UserSession.revoked_at.is_(None)).first()
+        assert sess is not None
+        sess.created_at = now - timedelta(hours=settings.SESSION_MAX_LIFETIME_HOURS + 1)
+        sess.last_activity_at = now
+        db.commit()
+        sid_expired = sess.session_id
+    finally:
+        db.close()
+
+    assert client.get("/api/v1/auth/me", headers=h1).status_code == 401
+    db = next(override())
+    try:
+        row = db.query(UserSession).filter(UserSession.session_id == sid_expired).first()
+        assert row is not None and row.revoked_reason == "ABSOLUTE_TIMEOUT"
+    finally:
+        db.close()
+
+    # 4. Admin password reset & deactivation revoke target's active sessions immediately
+    super_h = _login(client, "super_admin")
+    officer_h = _login(client, "posta_officer", "NewStrongPassword!9")
+    officer_id = client.get("/api/v1/auth/me", headers=officer_h).json()["user"]["id"]
+    assert client.get("/api/v1/auth/me", headers=officer_h).status_code == 200
+
+    rst = client.post(
+        f"/api/v1/users/{officer_id}/reset-password",
+        json={"new_password": "Password123!"},
+        headers=super_h,
+    )
+    assert rst.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=officer_h).status_code == 401
+
+    officer_h2 = _login(client, "posta_officer", "Password123!")
+    deact = client.patch(
+        f"/api/v1/users/{officer_id}",
+        json={"is_active": False},
+        headers=super_h,
+    )
+    assert deact.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=officer_h2).status_code == 401
+
+    # 5. Avatar path traversal blocked cleanly (404)
+    assert client.get("/api/v1/auth/avatars/..env").status_code == 404
+    assert client.get("/api/v1/auth/avatars/secret.py").status_code == 404
+
+
 
 
 

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -7,8 +8,21 @@ from sqlalchemy.orm import Session
 from app.core.deps import ActorContext, require_user_roles
 from app.core.security import hash_password, validate_password_strength
 from app.db.database import get_db
-from app.models.entities import User
+from app.models.entities import User, UserSession
 from app.services.audit import log_audit
+
+
+def _revoke_user_sessions(db: Session, user_id: int, reason: str) -> int:
+    now = datetime.now(timezone.utc)
+    active = (
+        db.query(UserSession)
+        .filter(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .all()
+    )
+    for s in active:
+        s.revoked_at = now
+        s.revoked_reason = reason
+    return len(active)
 
 
 router = APIRouter(prefix="/api/v1/users", tags=["User & Role Management"])
@@ -305,6 +319,12 @@ def update_managed_user(
     if payload.delegated_max_value_tzs is not None:
         target.delegated_max_value_tzs = payload.delegated_max_value_tzs or None
 
+    revoked_count = 0
+    if payload.is_active is False:
+        revoked_count += _revoke_user_sessions(db, target.id, "ACCOUNT_DEACTIVATED")
+    elif payload.role is not None and payload.role != before["role"]:
+        revoked_count += _revoke_user_sessions(db, target.id, "ROLE_CHANGED")
+
     after = {
         "full_name": target.full_name,
         "email": target.email,
@@ -312,6 +332,7 @@ def update_managed_user(
         "branch_name": target.branch_name,
         "is_active": target.is_active,
         "delegated_max_value_tzs": target.delegated_max_value_tzs,
+        "revoked_sessions": revoked_count,
     }
     log_audit(
         db,
@@ -341,13 +362,16 @@ def admin_reset_password(
     validate_password_strength(payload.new_password)
 
     target.password_hash = hash_password(payload.new_password)
+    target.failed_login_attempts = 0
+    target.locked_until = None
+    revoked_count = _revoke_user_sessions(db, target.id, "ADMIN_PASSWORD_RESET")
     log_audit(
         db,
         action="USER_PASSWORD_RESET",
         object_type="User",
         object_id=str(target.id),
         actor=actor,
-        after={"target_username": target.username},
+        after={"target_username": target.username, "revoked_sessions": revoked_count},
     )
     db.commit()
     return {"status": "ok", "message": f"Password reset for {target.username}"}

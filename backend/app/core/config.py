@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "lipcams-dev-secret-change-in-production-9a8f7c6e5d4b3a21"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
     SESSION_IDLE_TIMEOUT_MINUTES: int = 15
+    SESSION_MAX_LIFETIME_HOURS: int = 12
     MAX_LOGIN_ATTEMPTS: int = 5
     LOGIN_LOCKOUT_MINUTES: int = 15
     MAX_OTP_ATTEMPTS: int = 5

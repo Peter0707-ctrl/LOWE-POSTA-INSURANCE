@@ -487,8 +487,8 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
     return {
       title: isSw ? 'Muunganisho Umekatika' : 'Connection Unavailable',
       message: isSw
-        ? 'Imeshindwa kuwasiliana na huduma ya LIPCAMS kwa sasa. Tafadhali hakikisha mtandao upo sawa kisha jaribu tena.'
-        : 'We could not reach the LIPCAMS service right now. Please check your connection and try again shortly.',
+        ? 'Imeshindwa kuwasiliana na huduma ya LÖWE kwa sasa. Tafadhali hakikisha mtandao upo sawa kisha jaribu tena.'
+        : 'We could not reach the LÖWE service right now. Please check your connection and try again shortly.',
     }
   }
 
@@ -515,6 +515,8 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
     lower.includes('httpx') ||
     lower.includes('azampay') ||
     lower.includes('exception') ||
+    lower.includes('jwt') ||
+    lower.includes('unexpected service response') ||
     lower.includes('/api/') ||
     lower.includes('cors') ||
     lower.includes('401') ||
@@ -687,9 +689,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       // ignore non-JSON body
     }
     if (res.status === 401 && token && !path.includes('/auth/login') && unauthorizedHandler) {
-      unauthorizedHandler(msg)
+      const safe = sanitizeError(new ApiError(msg, 401), 'en')
+      unauthorizedHandler(safe.message)
     }
     throw new ApiError(msg, res.status)
+  }
+  const contentType = res.headers.get('content-type') || ''
+  if (!contentType.includes('application/json')) {
+    throw new ApiError('Unexpected service response', 0)
   }
   return res.json() as Promise<T>
 }
@@ -1026,7 +1033,7 @@ export const api = {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'lipcams-settlement-statement.csv'
+    a.download = 'lowe-settlement-statement.csv'
     a.click()
     URL.revokeObjectURL(url)
   },
@@ -1044,7 +1051,7 @@ export const api = {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'lipcams-settlement-statement.pdf'
+    a.download = 'lowe-settlement-statement.pdf'
     a.click()
     URL.revokeObjectURL(url)
   },
@@ -1108,7 +1115,7 @@ export const api = {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = 'lipcams-shipment-register.csv'
+    a.download = 'lowe-shipment-register.csv'
     a.click()
     URL.revokeObjectURL(url)
   },

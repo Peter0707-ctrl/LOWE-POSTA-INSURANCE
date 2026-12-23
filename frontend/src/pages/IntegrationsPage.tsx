@@ -210,7 +210,7 @@ export const IntegrationsPage: React.FC<Props> = ({ lang }) => {
             <h2>POSTA ICT Signed Webhook Simulator</h2>
             <p className="muted" style={{ marginTop: 0 }}>
               Demonstrates how POSTA&apos;s courier system pushes signed HMAC-SHA256 transit milestones directly into
-              LIPCAMS.
+              LÖWE.
             </p>
             <form onSubmit={handleSimulateWebhook}>
               <div className="field" style={{ marginBottom: 12 }}>

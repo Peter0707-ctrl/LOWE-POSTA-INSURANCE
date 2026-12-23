@@ -281,8 +281,8 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     setSection('dashboard')
     notifySuccess(
       lang === 'sw'
-        ? `Karibu ${nextUser.full_name}. Umeingia kwenye mfumo wa LIPCAMS.`
-        : `Welcome, ${nextUser.full_name}. You are now signed in to LIPCAMS.`,
+        ? `Karibu ${nextUser.full_name}. Umeingia kwenye mfumo wa LÖWE.`
+        : `Welcome, ${nextUser.full_name}. You are now signed in to LÖWE.`,
       {
         title: lang === 'sw' ? 'Umeingia Kikamilifu' : 'Signed In',
         refCode: `${nextUser.role.replace(/_/g, ' ').toUpperCase()} · ${nextUser.portal.toUpperCase()}`,
@@ -387,7 +387,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
             </div>
             <div className="brand-text">
-              <span className="brand-wordmark">LÖWE LIPCAMS</span>
+              <span className="brand-wordmark">LÖWE</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
@@ -452,7 +452,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
             </div>
             <div className="brand-text">
-              <span className="brand-wordmark">LÖWE LIPCAMS</span>
+              <span className="brand-wordmark">LÖWE</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
@@ -537,7 +537,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" />
             </div>
             <div className="brand-text">
-              <span className="brand-wordmark">LÖWE LIPCAMS</span>
+              <span className="brand-wordmark">LÖWE</span>
               <span className="brand-sub">{t(lang, 'brand_sub')}</span>
             </div>
           </div>
@@ -606,7 +606,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         </Suspense>
 
         <footer className="app-subtle-footer">
-          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · LIPCAMS</span>
+          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
           <span>
             Powered by <strong>CREST</strong>
           </span>
@@ -618,7 +618,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
   if (booting) {
     return (
       <div className="page-body">
-        <div className="card">Loading LIPCAMS...</div>
+        <div className="card">Loading LÖWE...</div>
       </div>
     )
   }
@@ -666,7 +666,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
             {!collapsed && (
               <div className="brand-text">
                 <span className="brand-wordmark">LÖWE</span>
-                <span className="brand-sub">LIPCAMS</span>
+                <span className="brand-sub">INSURANCE AGENCY</span>
               </div>
             )}
           </div>
@@ -1017,7 +1017,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         </main>
 
         <footer className="app-subtle-footer">
-          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · LIPCAMS · POSTA Integration</span>
+          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · POSTA Integration</span>
           <span>
             Powered by <strong>CREST</strong>
           </span>

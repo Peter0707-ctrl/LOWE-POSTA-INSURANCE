@@ -50,9 +50,18 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc)
 
 
-def _validate_and_touch_session(db: Session, user: User, sid: Optional[str]) -> Optional[str]:
-    if not sid:
-        return None
+def _validate_and_touch_session(
+    db: Session,
+    user: User,
+    sid: Optional[str],
+    payload: Optional[dict] = None,
+) -> str:
+    # Strictly require server-side session ID — reject stateless/legacy tokens without sid
+    if not sid or not isinstance(sid, str):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid session. Please sign in again.",
+        )
     sess = db.query(UserSession).filter(UserSession.session_id == sid, UserSession.user_id == user.id).first()
     if not sess:
         raise HTTPException(
@@ -64,9 +73,35 @@ def _validate_and_touch_session(db: Session, user: User, sid: Optional[str]) -> 
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Session has been signed out or expired. Please sign in again.",
         )
+
     now = datetime.now(timezone.utc)
+
+    # Invalidate token immediately if role or portal changed since login
+    if payload is not None:
+        if payload.get("role") != user.role or payload.get("portal") != user.portal:
+            sess.revoked_at = now
+            sess.revoked_reason = "ROLE_CHANGED"
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Your account permissions changed. Please sign in again.",
+            )
+
+    # Absolute maximum session lifetime (prevents indefinite keep-alive pings)
+    max_life = timedelta(hours=settings.SESSION_MAX_LIFETIME_HOURS)
+    if sess.created_at and (now - _as_utc(sess.created_at) > max_life):
+        sess.revoked_at = now
+        sess.revoked_reason = "ABSOLUTE_TIMEOUT"
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your session has reached its maximum duration. Please sign in again.",
+        )
+
+    # Strict 15-minute server-side idle timeout
     idle_limit = timedelta(minutes=settings.SESSION_IDLE_TIMEOUT_MINUTES)
-    if now - _as_utc(sess.last_activity_at) > idle_limit:
+    last_act = _as_utc(sess.last_activity_at)
+    if now - last_act > idle_limit:
         sess.revoked_at = now
         sess.revoked_reason = "IDLE_TIMEOUT"
         db.commit()
@@ -74,8 +109,11 @@ def _validate_and_touch_session(db: Session, user: User, sid: Optional[str]) -> 
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Session expired after {settings.SESSION_IDLE_TIMEOUT_MINUTES} minutes of inactivity. Please sign in again.",
         )
-    sess.last_activity_at = now
-    db.commit()
+
+    # Throttle DB writes to once per 15s during burst requests while preserving strict idle expiry
+    if (now - last_act).total_seconds() >= 15:
+        sess.last_activity_at = now
+        db.commit()
     return sid
 
 
@@ -109,7 +147,7 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found or inactive",
         )
-    _validate_and_touch_session(db, user, payload.get("sid"))
+    _validate_and_touch_session(db, user, payload.get("sid"), payload)
     return user
 
 
@@ -139,7 +177,7 @@ def get_current_actor(
         user = db.query(User).filter(User.id == payload["uid"], User.is_active == True).first()  # noqa: E712
         if not user:
             raise HTTPException(status_code=401, detail="User not found or inactive")
-        sid = _validate_and_touch_session(db, user, payload.get("sid"))
+        sid = _validate_and_touch_session(db, user, payload.get("sid"), payload)
         return ActorContext(
             actor_id=user.id,
             username=user.username,

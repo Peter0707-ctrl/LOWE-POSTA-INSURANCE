@@ -79,7 +79,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     view_cert_btn: 'View Certificate',
     download_pdf: 'Download PDF',
     verify_title: 'Public Policy Certificate Verification',
-    verify_desc: 'Verify whether a LIPCAMS insurance certificate is active without exposing unnecessary personal data.',
+    verify_desc: 'Verify whether a LÖWE insurance certificate is active without exposing unnecessary personal data.',
     verify_btn: 'Verify Policy Number',
 
     // Admin / Governance
@@ -98,7 +98,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     print_view: 'Print Current View',
 
     // Login
-    login_title: 'Sign in to LIPCAMS',
+    login_title: 'Sign in to LÖWE',
     login_sub: 'Role-based access for POSTA Branches and LÖWE Underwriting Teams',
     username: 'Username',
     password: 'Password',
@@ -208,7 +208,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     view_cert_btn: 'Tazama Cheti',
     download_pdf: 'Pakua PDF',
     verify_title: 'Uhakiki wa Cheti cha Bima kwa Umma',
-    verify_desc: 'Hakiki kama cheti cha bima cha LIPCAMS kiko hai bila kufichua taarifa binafsi zisizo za lazima.',
+    verify_desc: 'Hakiki kama cheti cha bima cha LÖWE kiko hai bila kufichua taarifa binafsi zisizo za lazima.',
     verify_btn: 'Hakiki Namba ya Sera',
 
     // Admin / Governance
@@ -227,7 +227,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     print_view: 'Chapisha Ukurasa',
 
     // Login
-    login_title: 'Ingia kwenye LIPCAMS',
+    login_title: 'Ingia kwenye LÖWE',
     login_sub: 'Ufikiaji wa majukumu kwa matawi ya POSTA na timu ya LÖWE Underwriting',
     username: 'Jina la Mtumiaji',
     password: 'Nenosiri',

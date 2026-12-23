@@ -37,7 +37,7 @@ export const CertificateModal: React.FC<Props> = ({ policy, shipment, lang, onCl
               <div className="brand-wordmark" style={{ fontSize: 19 }}>
                 LÖWE INSURANCE AGENCY
               </div>
-              <div className="brand-sub">LIPCAMS · PARCEL &amp; CARGO INSURANCE CERTIFICATE</div>
+              <div className="brand-sub">LÖWE · PARCEL &amp; CARGO INSURANCE CERTIFICATE</div>
             </div>
             <div style={{ textAlign: 'right' }}>
               <div className="mono" style={{ fontWeight: 700, fontSize: 14 }}>

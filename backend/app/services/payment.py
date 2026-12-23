@@ -142,7 +142,7 @@ def initiate_azampay_mno_checkout(
                 "transaction_id": str(data.get("transactionId") or external_id),
                 "message": "Payment prompt sent to your phone. Please enter your PIN to confirm.",
             }
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         # Log internally ONLY — never expose upstream gateway details to the user!
         logger.error("AzamPay request failed for ref=%s: %s", external_id, exc)
         return {

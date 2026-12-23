@@ -92,10 +92,14 @@ async def lifespan(_app: FastAPI):
         seed_database(db)
     finally:
         db.close()
-    if settings.is_production and settings.ENABLE_DEMO_QUICK_LOGIN:
-        logger.warning("SECURITY WARNING: ENABLE_DEMO_QUICK_LOGIN should be False in production.")
-    if settings.is_production and "change-in-production" in settings.SECRET_KEY:
-        logger.warning("SECURITY WARNING: Replace default SECRET_KEY in production .env immediately.")
+    if settings.is_production:
+        if "change-in-production" in settings.SECRET_KEY or len(settings.SECRET_KEY.strip()) < 32:
+            logger.critical("FATAL: Production SECRET_KEY is missing, weak, or using default placeholder.")
+            raise RuntimeError("Insecure SECRET_KEY configuration prevented startup.")
+        if settings.ENABLE_DEMO_QUICK_LOGIN:
+            logger.error("SECURITY ALERT: ENABLE_DEMO_QUICK_LOGIN is True in production. Disable immediately.")
+        if "sandbox" in settings.POSTA_DEMO_API_KEY or "webhook_hmac_secret_2026" in settings.POSTA_WEBHOOK_SECRET:
+            logger.warning("SECURITY WARNING: Replace default POSTA API/webhook secrets in production .env.")
     yield
 
 

@@ -19,11 +19,11 @@ const CLAUSES: Clause[] = [
     titleEn: '1. Parties, Acceptance & Binding Effect',
     titleSw: '1. Wahusika, Ridhaa na Nguvu ya Kisheria',
     bodyEn: [
-      'By registering any parcel, cargo, or letter ("Shipment") for protection through LIPCAMS, completing payment via AzamPay Mobile Money or POSTA counter settlement, or accessing the e-Service portal, the Sender, Receiver, and Customer unconditionally agree to be bound by these Terms and Conditions.',
+      'By registering any parcel, cargo, or letter ("Shipment") for protection through LÖWE, completing payment via AzamPay Mobile Money or POSTA counter settlement, or accessing the e-Service portal, the Sender, Receiver, and Customer unconditionally agree to be bound by these Terms and Conditions.',
       'Coverage is provided and administered directly by LÖWE Insurance Agency ("LÖWE") in partnership with Tanzania Posts Corporation ("POSTA") under applicable guidelines of the Tanzania Insurance Regulatory Authority (TIRA).',
     ],
     bodySw: [
-      'Kwa kusajili kifurushi, mzigo, au barua ("Mzigo") kupitia LIPCAMS, kukamilisha malipo kupitia AzamPay au kaunta ya POSTA, au kutumia huduma ya e-Service, Mtumaji, Mpokeaji, na Mteja wanakubali bila masharti kufungwa na Vigezo na Masharti haya.',
+      'Kwa kusajili kifurushi, mzigo, au barua ("Mzigo") kupitia LÖWE, kukamilisha malipo kupitia AzamPay au kaunta ya POSTA, au kutumia huduma ya e-Service, Mtumaji, Mpokeaji, na Mteja wanakubali bila masharti kufungwa na Vigezo na Masharti haya.',
       'Bima hii inatolewa na kusimamiwa moja kwa moja na LÖWE Insurance Agency ("LÖWE") kwa ushirikiano na Shirika la Posta Tanzania ("POSTA") chini ya miongozo ya Mamlaka ya Usimamizi wa Bima Tanzania (TIRA).',
     ],
   },
@@ -31,12 +31,12 @@ const CLAUSES: Clause[] = [
     titleEn: '2. AzamPay Mobile Money & Payment Processing Terms',
     titleSw: '2. Malipo ya Simu (AzamPay) na Masharti ya Miamala',
     bodyEn: [
-      'All mobile money premiums processed via AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, or AzamPesa) are valid ONLY once confirmed and reconciled as paid inside LIPCAMS. Initiating a prompt without final payment confirmation does NOT create active insurance cover.',
+      'All mobile money premiums processed via AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, or AzamPesa) are valid ONLY once confirmed and reconciled as paid inside LÖWE. Initiating a prompt without final payment confirmation does NOT create active insurance cover.',
       'Third-party payment gateway transaction fees, mobile network charges, and statutory levies deducted during settlement are strictly non-refundable. LÖWE bears no liability for delays, duplicate user-initiated deductions, wrong phone numbers entered by the customer, or temporary outages on mobile money networks or payment processors.',
       'Where a verified duplicate payment occurs due to a confirmed gateway error, any approved refund shall be processed solely through Maker-Checker approval, net of non-recoverable transaction and administrative fees, within 14–30 business days.',
     ],
     bodySw: [
-      'Malipo yote ya bima kupitia AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, au AzamPesa) yanakuwa halali TU baada ya kuthibitishwa na kuhakikiwa ndani ya LIPCAMS. Kuanzisha ombi la malipo bila uthibitisho wa mwisho HAKUUNDI bima hai.',
+      'Malipo yote ya bima kupitia AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, au AzamPesa) yanakuwa halali TU baada ya kuthibitishwa na kuhakikiwa ndani ya LÖWE. Kuanzisha ombi la malipo bila uthibitisho wa mwisho HAKUUNDI bima hai.',
       'Ada za miamala ya simu, makato ya mtandao, na tozo za kisheria hazirudishwi. LÖWE haiwajibiki kwa ucheleweshaji wa mitandao ya simu, makosa ya mteja kuweka namba isiyo sahihi, au kukatika kwa huduma za malipo kwa muda.',
       'Pale malipo ya ziada yatakapothibitishwa, marejesho yoyote yatakayoidhinishwa yatapitia uthibitisho wa Maker-Checker na yatakatwa gharama za miamala na utawala, ndani ya siku 14–30 za kazi.',
     ],
@@ -116,7 +116,7 @@ export const TermsPage: React.FC<Props> = ({ lang, onBack }) => {
         <div className="card-header" style={{ marginBottom: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldIcon size={20} />
-            <h2>{isSw ? 'Vigezo na Masharti ya Huduma (LIPCAMS)' : 'Terms & Conditions of Cover'}</h2>
+            <h2>{isSw ? 'Vigezo na Masharti ya Huduma (LÖWE)' : 'Terms & Conditions of Cover'}</h2>
           </div>
           {onBack && (
             <button type="button" className="btn btn-outline btn-sm" onClick={onBack}>
@@ -127,8 +127,8 @@ export const TermsPage: React.FC<Props> = ({ lang, onBack }) => {
 
         <p className="muted" style={{ marginTop: 0, marginBottom: 18 }}>
           {isSw
-            ? 'Toleo: LIPCAMS-TC-v1.0 · LÖWE Insurance Agency × POSTA Tanzania · Inajumuisha malipo ya AzamPay, ada ya barua (TZS 550), na uthibitisho wa kupokea kwa SMS/e-Service.'
-            : 'Version: LIPCAMS-TC-v1.0 · LÖWE Insurance Agency × POSTA Tanzania · Covers AzamPay mobile money payments, TZS 550 letter protection, and SMS/e-Service handover verification.'}
+            ? 'Toleo: LOWE-TC-v1.0 · LÖWE Insurance Agency × POSTA Tanzania · Inajumuisha malipo ya AzamPay, ada ya barua (TZS 550), na uthibitisho wa kupokea kwa SMS/e-Service.'
+            : 'Version: LOWE-TC-v1.0 · LÖWE Insurance Agency × POSTA Tanzania · Covers AzamPay mobile money payments, TZS 550 letter protection, and SMS/e-Service handover verification.'}
         </p>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -164,8 +164,8 @@ export const TermsPage: React.FC<Props> = ({ lang, onBack }) => {
 
         <p className="smallprint" style={{ marginTop: 18 }}>
           {isSw
-            ? 'Kwa kuendelea kutumia LIPCAMS, e-Service, au kulipa kupitia AzamPay / POSTA, unathibitisha umesoma na kukubaliana na Vigezo na Masharti haya.'
-            : 'By continuing to use LIPCAMS, e-Service, or paying via AzamPay / POSTA, you confirm that you have read and agreed to these Terms and Conditions.'}
+            ? 'Kwa kuendelea kutumia LÖWE, e-Service, au kulipa kupitia AzamPay / POSTA, unathibitisha umesoma na kukubaliana na Vigezo na Masharti haya.'
+            : 'By continuing to use LÖWE, e-Service, or paying via AzamPay / POSTA, you confirm that you have read and agreed to these Terms and Conditions.'}
         </p>
       </div>
     </div>

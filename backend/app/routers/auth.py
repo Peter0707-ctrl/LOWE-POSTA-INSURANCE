@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -13,6 +14,7 @@ from app.core.deps import ActorContext, get_correlation_id, get_current_session_
 from app.core.file_validation import validate_image_upload
 from app.core.security import (
     create_access_token,
+    dummy_password_check,
     generate_mfa_secret,
     generate_session_id,
     hash_password,
@@ -20,7 +22,11 @@ from app.core.security import (
     verify_password,
     verify_totp,
 )
+from app.core.security_middleware import get_client_ip
 from app.db.database import get_db
+
+logger = logging.getLogger("lipcams.auth")
+_ALLOWED_AVATAR_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
 from app.models.entities import User, UserSession
 from app.schemas.schemas import (
     ChangePasswordRequest,
@@ -54,14 +60,14 @@ def _actor_from_user(user: User, request: Request) -> ActorContext:
         portal=user.portal,
         user=user,
         correlation_id=get_correlation_id(request),
-        ip_address=request.client.host if request.client else None,
+        ip_address=get_client_ip(request),
     )
 
 
 def _create_session_and_token(db: Session, user: User, request: Request) -> str:
     sid = generate_session_id()
     ua = (request.headers.get("user-agent") or "")[:250]
-    ip = request.client.host if request.client else None
+    ip = get_client_ip(request)
     sess = UserSession(
         session_id=sid,
         user_id=user.id,
@@ -101,7 +107,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             object_id=payload.username.strip()[:40] or "unknown",
             actor_username="bot_blocked",
             actor_role="anonymous",
-            after={"ip": request.client.host if request.client else None},
+            after={"ip": get_client_ip(request)},
         )
         db.commit()
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Automated bot submission blocked.")
@@ -116,25 +122,31 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             detail=f"Account temporarily locked after repeated failed attempts. Try again in {mins_left} minute(s).",
         )
 
-    if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
-        if user:
-            user.failed_login_attempts += 1
-            if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
-                lock_until = now + timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
-                user.locked_until = lock_until
-                log_audit(
-                    db,
-                    action="LOGIN_LOCKOUT",
-                    object_type="User",
-                    object_id=str(user.id),
-                    actor_username=user.username,
-                    actor_role=user.role,
-                    after={
-                        "failed_attempts": user.failed_login_attempts,
-                        "locked_until": lock_until.isoformat(),
-                    },
-                )
-            db.commit()
+    if not user:
+        dummy_password_check(payload.password)
+        logger.warning("Failed login attempt (unknown user) ip=%s", get_client_ip(request))
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+
+    if not user.is_active or not verify_password(payload.password, user.password_hash):
+        logger.warning("Failed login attempt for user=%s ip=%s", user.username, get_client_ip(request))
+        user.failed_login_attempts += 1
+        if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
+            lock_until = now + timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+            user.locked_until = lock_until
+            log_audit(
+                db,
+                action="LOGIN_LOCKOUT",
+                object_type="User",
+                object_id=str(user.id),
+                actor_username=user.username,
+                actor_role=user.role,
+                after={
+                    "failed_attempts": user.failed_login_attempts,
+                    "locked_until": lock_until.isoformat(),
+                    "ip": get_client_ip(request),
+                },
+            )
+        db.commit()
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
 
     if user.mfa_enabled:
@@ -334,6 +346,7 @@ def change_password(
     payload: ChangePasswordRequest,
     request: Request,
     user: User = Depends(get_current_user),
+    current_sid: Optional[str] = Depends(get_current_session_id),
     db: Session = Depends(get_db),
 ):
     if not verify_password(payload.current_password, user.password_hash):
@@ -343,12 +356,24 @@ def change_password(
 
     validate_password_strength(payload.new_password)
     user.password_hash = hash_password(payload.new_password)
+
+    # Immediately revoke all other active sessions so any stolen tokens stop working
+    now = datetime.now(timezone.utc)
+    q = db.query(UserSession).filter(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+    if current_sid:
+        q = q.filter(UserSession.session_id != current_sid)
+    other_sessions = q.all()
+    for s in other_sessions:
+        s.revoked_at = now
+        s.revoked_reason = "PASSWORD_CHANGED"
+
     log_audit(
         db,
         action="PASSWORD_CHANGED",
         object_type="User",
         object_id=str(user.id),
         actor=_actor_from_user(user, request),
+        after={"revoked_other_sessions": len(other_sessions)},
     )
     db.commit()
     return {"status": "ok", "message": "Password updated successfully"}
@@ -365,13 +390,13 @@ async def upload_my_avatar(
     ext = validate_image_upload(file.filename or "", content, max_bytes=5 * 1024 * 1024)
 
     if user.avatar_url and user.avatar_url.startswith("/api/v1/auth/avatars/"):
-        old_name = user.avatar_url.rsplit("/", 1)[-1]
-        old_path = AVATARS_DIR / old_name
-        if old_path.exists():
+        old_name = Path(user.avatar_url.rsplit("/", 1)[-1]).name
+        old_path = (AVATARS_DIR / old_name).resolve()
+        if old_path.is_relative_to(AVATARS_DIR.resolve()) and old_path.exists():
             try:
                 old_path.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.warning("Could not remove old avatar %s: %s", old_name, exc)
 
     stored_name = f"user_{user.id}_{uuid.uuid4().hex[:10]}{ext}"
     dest = AVATARS_DIR / stored_name
@@ -398,13 +423,13 @@ def remove_my_avatar(
     db: Session = Depends(get_db),
 ):
     if user.avatar_url and user.avatar_url.startswith("/api/v1/auth/avatars/"):
-        old_name = user.avatar_url.rsplit("/", 1)[-1]
-        old_path = AVATARS_DIR / old_name
-        if old_path.exists():
+        old_name = Path(user.avatar_url.rsplit("/", 1)[-1]).name
+        old_path = (AVATARS_DIR / old_name).resolve()
+        if old_path.is_relative_to(AVATARS_DIR.resolve()) and old_path.exists():
             try:
                 old_path.unlink()
-            except OSError:
-                pass
+            except OSError as exc:
+                logger.warning("Could not remove old avatar %s: %s", old_name, exc)
     user.avatar_url = None
     log_audit(
         db,
@@ -421,10 +446,21 @@ def remove_my_avatar(
 @router.get("/avatars/{filename}")
 def get_avatar(filename: str):
     safe_name = Path(filename).name
-    path = AVATARS_DIR / safe_name
-    if not path.exists() or not path.is_file():
+    if safe_name != filename or ".." in safe_name or "/" in safe_name or "\\" in safe_name:
         raise HTTPException(status_code=404, detail="Avatar not found")
-    return FileResponse(path)
+    if Path(safe_name).suffix.lower() not in _ALLOWED_AVATAR_EXTS:
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    avatars_root = AVATARS_DIR.resolve()
+    path = (avatars_root / safe_name).resolve()
+    if not path.is_relative_to(avatars_root) or not path.exists() or not path.is_file():
+        raise HTTPException(status_code=404, detail="Avatar not found")
+    return FileResponse(
+        path,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
 
 
 @router.post("/mfa/setup", response_model=MfaSetupResponse)

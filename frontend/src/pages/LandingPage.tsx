@@ -381,7 +381,7 @@ export const LandingPage: React.FC<Props> = ({
             </div>
             <div className="brand-text">
               <span className="brand-wordmark" style={{ color: '#FFFFFF' }}>
-                LÖWE LIPCAMS
+                LÖWE
               </span>
               <span className="brand-sub" style={{ color: '#C2D8E8' }}>
                 POSTA × LÖWE INSURANCE
@@ -501,7 +501,7 @@ export const LandingPage: React.FC<Props> = ({
       {/* 4-Step Workflow */}
       <section className="landing-section" id="how-it-works">
         <div className="landing-section-head">
-          <h2>{isSw ? 'Jinsi LIPCAMS Inavyolinda Mzigo Wako' : 'How LIPCAMS Protects Every Shipment'}</h2>
+          <h2>{isSw ? 'Jinsi LÖWE Inavyolinda Mzigo Wako' : 'How LÖWE Protects Every Shipment'}</h2>
           <p className="muted">
             {isSw
               ? 'Mtiririko wazi unaolinda mteja, POSTA na bima dhidi ya upotevu, uharibifu na udanganyifu.'
@@ -549,7 +549,7 @@ export const LandingPage: React.FC<Props> = ({
           <div className="aisle-main-grid">
             {/* Col 1: Bold Iconic Wordmark */}
             <div className="aisle-brand-col">
-              <div className="aisle-big-wordmark">lipcams</div>
+              <div className="aisle-big-wordmark">löwe</div>
             </div>
 
             {/* Col 2: Public Links */}
@@ -656,7 +656,7 @@ export const LandingPage: React.FC<Props> = ({
 
           {/* Centered Monochrome Icons & Plain-Text Powered by Crest */}
           <div className="aisle-bottom-center">
-            <div className="aisle-social-row" aria-label="LIPCAMS quick channels">
+            <div className="aisle-social-row" aria-label="LÖWE quick channels">
               <button
                 type="button"
                 className="aisle-icon-btn"
@@ -690,7 +690,7 @@ export const LandingPage: React.FC<Props> = ({
             </div>
 
             <div className="aisle-credit-line">
-              <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · LIPCAMS</span>
+              <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
               <span className="aisle-dot">·</span>
               <span className="aisle-powered-text">
                 Powered by <strong>Crest</strong>

@@ -128,7 +128,8 @@ async def azampay_webhook_callback(
 
     try:
         body = await request.json()
-    except Exception:
+    except Exception as exc:
+        logger.warning("Malformed JSON in payment callback: %s", type(exc).__name__)
         raise HTTPException(status_code=400, detail="Invalid request.")
 
     external_id = str(body.get("utilityref") or body.get("externalId") or "").strip()

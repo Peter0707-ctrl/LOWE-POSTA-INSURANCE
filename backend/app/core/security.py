@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -11,6 +12,9 @@ import pyotp
 from fastapi import HTTPException
 
 from app.core.config import settings
+
+logger = logging.getLogger("lipcams.security")
+_DUMMY_BCRYPT_HASH = bcrypt.hashpw(b"lipcams-timing-guard", bcrypt.gensalt()).decode("utf-8")
 
 
 def validate_password_strength(password: str) -> None:
@@ -40,8 +44,17 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, password_hash: str) -> bool:
     try:
         return bcrypt.checkpw(password.encode("utf-8"), password_hash.encode("utf-8"))
-    except Exception:
+    except (ValueError, TypeError):
+        logger.warning("Password verification failed due to malformed stored hash format.")
         return False
+
+
+def dummy_password_check(password: str) -> None:
+    """Constant-time dummy bcrypt check to mitigate username enumeration timing attacks."""
+    try:
+        bcrypt.checkpw(password.encode("utf-8"), _DUMMY_BCRYPT_HASH.encode("utf-8"))
+    except (ValueError, TypeError):
+        return
 
 
 def hash_api_key(raw_key: str) -> str:
@@ -85,7 +98,17 @@ def create_access_token(
 
 def decode_access_token(token: str) -> Optional[dict]:
     try:
-        return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.JWT_ALGORITHM])
+        return jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={
+                "verify_signature": True,
+                "verify_exp": True,
+                "verify_iat": True,
+                "require": ["exp", "iat", "sub", "uid", "sid"],
+            },
+        )
     except jwt.PyJWTError:
         return None
 
