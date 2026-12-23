@@ -394,7 +394,7 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
                     <DocumentIcon size={14} /> {lang === 'sw' ? 'Audit Log & CSV' : 'Full Audit & CSV'}
                   </button>
                   <button className="btn btn-secondary btn-sm" onClick={() => onNavigate('settlement')}>
-                    {lang === 'sw' ? 'Settlement NIC/POSTA' : 'Settlement Ledger'}
+                    {lang === 'sw' ? 'Settlement LÖWE/POSTA' : 'Settlement Ledger'}
                   </button>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 # LIPCAMS — Enterprise User Manual & Executive Presentation Guide
 
 **System Name:** LÖWE Parcel & Cargo Insurance Management System (**LIPCAMS**)  
-**Partners:** LÖWE Insurance Agency × Tanzania Posts Corporation (**POSTA**) · Insurer / Regulatory Ready (**NIC / TIRA TIRAMIS**)  
+**Partners:** LÖWE Insurance Agency (Direct Risk Carrier & Claims Payer) × Tanzania Posts Corporation (**POSTA**) · Regulated under **TIRA Guidelines & TIRAMIS**  
 **Document Classification:** Enterprise Operations Manual & Executive Pitch Playbook  
 **Version:** 2.0 (Production & Pitch-Ready Edition)  
 **Supported Languages:** English (`EN`) & Kiswahili (`SW`)  
@@ -99,7 +99,7 @@ LIPCAMS enforces strict **Role-Based Access Control (RBAC)** on both the fronten
 | 3 | `lowe_ops` | LÖWE | *(Provisioned by Admin)* | LÖWE Operations Officer | Front-office LÖWE operations: shipment intake support, handover desk, payment recording, certificate issuance, claims intake. |
 | 4 | `underwriter` | LÖWE | `lowe_underwriter` | Neema Mwakalinga (LÖWE Underwriter) | Evaluates quotes & risk classes; approves standard risks up to **TZS 5,000,000** (Classes A–C); escalates D/E. |
 | 5 | `senior_underwriter` | LÖWE | `lowe_senior_uw` | David Kessy (LÖWE Senior Underwriter) | High-value underwriting up to **TZS 100,000,000** (Classes A–E), Checker for Maker-Checker approvals, evidence & claims oversight. |
-| 6 | `finance` | LÖWE | `lowe_finance` | Grace Massawe (LÖWE Finance) | Records & reconciles premium payments, issues certificates, manages NIC × LÖWE × POSTA settlement, proposes/approves refunds. |
+| 6 | `finance` | LÖWE | `lowe_finance` | Grace Massawe (LÖWE Finance) | Records & reconciles premium payments, issues certificates, manages LÖWE Claims Reserve / Operations & POSTA partner settlement, proposes/approves refunds. |
 | 7 | `claims_officer` | LÖWE | `lowe_claims` | Hassan Mfinanga (LÖWE Claims) | Investigates disputed deliveries & claims, reviews dispatch vs. handover photo evidence, sets reserves & approves/settles claims. |
 | 8 | `auditor` | LÖWE | `lowe_auditor` | Beatrice Shirima (Compliance Auditor) | Independent read-only oversight of immutable audit trails, portfolio analytics, active policies, and settlement statements. |
 | 9 | `lowe_admin` | LÖWE | `lowe_admin` | Emmanuel Nyerere (LÖWE / LIPCAMS Admin) | Full LÖWE agency administration: underwriting, finance, claims, tariffs, Maker-Checker, integrations, and managing LÖWE staff. |
@@ -137,12 +137,13 @@ This section explains **every single screen and button** in LIPCAMS, what it tri
 ---
 
 ### Module 1: Overview (Dashboard)
-*Accessible by: All 10 roles (content & shortcut buttons adapt automatically to the active role).*
+*Accessible by: All 10 roles (content, KPIs, and shortcut buttons adapt automatically to the active role — with dedicated first-screen layouts for **Claims Officer** and **Compliance Auditor**).*
 
-- **Formless Dynamic Salutation:** Time-aware typewriter greeting (`Good Morning / Afternoon / Evening`) with active role and branch context.
-- **4 Executive KPI Cards:** Live portfolio counters (Total Shipments, Active Policies, Reconciled Premium TZS, Pending / Open Claims).
-- **Quoted Premium by Product Bar Chart:** Visual breakdown across `LPA`, `IPA`, `LCG`, `ICG`, `FCG`, `HVC`, `SPC`.
-- **Parcel Delivery Funnel:** Live count of shipments across `Booked → In Transit → Arrived → Handover Pending → Delivered OK / Disputed`.
+- **Formless Dynamic Salutation:** Time-aware typewriter greeting (`Good Morning / Afternoon / Evening`) with active role, branch context, and role identity badge (`Claims Assessment Desk · Write Authority` for Claims Officer; `READ-ONLY AUDIT MODE · Zero Write Access` for Compliance Auditor).
+- **Role-Adaptive KPI Cards:**
+  - *Standard Operational Roles (POSTA, Underwriting, Finance, Admins):* Total Shipments, Awaiting Underwriting, Active Policies, Reconciled Premium TZS + Quoted Premium by Product & Delivery Funnel charts.
+  - *Claims Officer (`claims_officer`):* **Open Claims**, **Disputed Deliveries**, **Claims Reserves (TZS)**, **Approved / Settled (TZS)** + **Active Claims Assessment Queue** & **Disputed Handover Watchlist**.
+  - *Compliance Auditor (`auditor`):* **Immutable Audit Events**, **Active Policies**, **Reconciled Premium (TZS)**, **High-Risk Branches (Loss Ratio)** + **Recent Immutable Audit Trail** & **Compliance Oversight Card**.
 
 | Button | Visible To | Exact Function |
 | :--- | :--- | :--- |
@@ -164,7 +165,7 @@ The primary front-counter booking and dispatch ledger for insured parcels and ca
 
 | Button | Exact Function & Backend Behavior |
 | :--- | :--- |
-| **`Tariff Guide`** | Opens the active NIC/LÖWE Tariff Schedule modal displaying base rates (`LPA`, `IPA`, `LCG`, `ICG`, `FCG`), fragile loading (`+1.00%`), electronics loading (`+0.50%`), minimum premium (`TZS 5,000`), and daily sender accumulation limit (`TZS 15,000,000`). |
+| **`Tariff Guide`** | Opens the active LÖWE Tariff Schedule modal (TIRA-aligned) displaying base rates (`LPA`, `IPA`, `LCG`, `ICG`, `FCG`), fragile loading (`+1.00%`), electronics loading (`+0.50%`), minimum premium (`TZS 5,000`), and daily sender accumulation limit (`TZS 15,000,000`). |
 | **`+ Register Insured Shipment`** | Opens the New Shipment Booking Modal with **live auto-quoting**, searchable dropdown of all **187 POSTA branches**, optional blank Tracking ID (auto-generates atomic `TZPYYYYMMDD-XXXX` if left empty), Coverage Plan selector (`STANDARD`, `COMPREHENSIVE`, `FRAGILE_SHIELD`), and mandatory **Contract of Cover** checkbox. |
 | **`Attach Dispatch Photo`** *(inside booking modal)* | Lets the clerk capture/select a pre-dispatch parcel photo (automatically compressed client-side to ~120 KB for low-internet upload). Required/strongly recommended for Fragile & High-Value Shield. |
 | **`Read & Sign Contract of Cover`** *(inside booking modal)* | Opens the full bilingual (`EN`/`SW`) Contract of Cover modal detailing covered perils, excess/deductible terms, and exclusions. Clicking **`Accept & Sign Contract`** stamps `contract_accepted = true` + timestamp + contract version (`LIPCAMS-CONTRACT-v1.0`). |
@@ -254,15 +255,15 @@ Dedicated searchable directory of all issued insurance certificates (`Active` an
 ### Module 8: Commission & Settlement
 *Accessible by: `finance`, `posta_admin`, `auditor`, `lowe_admin`, `super_admin`.*
 
-Automates transparent tri-party revenue distribution across **NIC (Insurer)**, **LÖWE Insurance Agency (Commission)**, and **POSTA (Distribution Partner)** — default **75% / 15% / 10%**.
+Automates transparent premium allocation and partner settlement across **LÖWE Claims Reserve Pool** (dedicated direct claims payout fund, default **70%**), **LÖWE Operations Revenue** (default **20%** — total **90% retained by LÖWE** as direct risk carrier & claims payer), and **POSTA Partner Share** (default **10%**).
 
 | Button | Who Can Click | Exact Function |
 | :--- | :--- | :--- |
 | **Date Range Inputs (`From` / `To`) + `Filter`** | All viewers | Recalculates the settlement statement and itemized reconciled ledger for any accounting period (e.g. monthly POSTA remittance). |
-| **`Settlement CSV`** | All viewers | Exports an Excel-ready CSV settlement statement with exact NIC, LÖWE, and POSTA shares per policy. |
-| **`Statement PDF`** | All viewers | Generates and downloads an executive **Formatted Tri-Party Settlement Statement PDF** ready for finance sign-off. |
+| **`Settlement CSV`** | All viewers | Exports an Excel-ready CSV settlement statement with exact LÖWE Claims Reserve, LÖWE Operations, and POSTA shares per policy. |
+| **`Statement PDF`** | All viewers | Generates and downloads an executive **Formatted LÖWE × POSTA Settlement Statement PDF** ready for finance sign-off. |
 | **`Print`** | All viewers | Opens browser print layout for physical filing. |
-| **`Save Revenue Split`** | `finance`, `lowe_admin`, `super_admin` | Updates the NIC / LÖWE / POSTA commission percentages (strictly validated server-side to total **exactly 100.0%**). |
+| **`Save Allocation`** | `finance`, `lowe_admin`, `super_admin` | Updates the LÖWE Claims Reserve / LÖWE Operations / POSTA allocation percentages (strictly validated server-side to total **exactly 100.0%**). |
 
 ---
 
@@ -322,7 +323,7 @@ Controls insurance pricing rules, delegated authority ceilings, and dual-control
 | Button | Who Can Click | Exact Function & Security Rule |
 | :--- | :--- | :--- |
 | **`+ Propose Authority Limit`** | `senior_underwriter`, `finance`, `lowe_admin`, `super_admin` | Opens modal to propose a new Delegated Underwriting Authority limit (role, version, max declared value TZS, Risk Class D permission, signed DUA justification). Queues as `Pending` in Maker-Checker. |
-| **`+ Propose Tariff Update`** | `underwriter`, `senior_underwriter`, `lowe_admin`, `super_admin` | Opens modal to propose a new Tariff Version (`LPA/IPA/LCG/ICG` rates, minimum premium, VAT, regulatory levy, stamp duty, NIC schedule reference). Queues as `Pending` in Maker-Checker. |
+| **`+ Propose Tariff Update`** | `underwriter`, `senior_underwriter`, `lowe_admin`, `super_admin` | Opens modal to propose a new Tariff Version (`LPA/IPA/LCG/ICG` rates, minimum premium, VAT, regulatory levy, stamp duty, TIRA guideline reference). Queues as `Pending` in Maker-Checker. |
 | **`Approve`** *(Maker-Checker Queue)* | `senior_underwriter`, `finance`, `lowe_admin`, `super_admin` | Activates the pending tariff, authority rule, policy cancellation, or payment refund. **Hard Separation of Duties:** The server blocks any user from approving their own proposal (`Checker ≠ Maker`). |
 | **`Reject`** *(Maker-Checker Queue)* | `senior_underwriter`, `finance`, `lowe_admin`, `super_admin` | Rejects the governance request and preserves the prior active state with full audit logging. |
 
@@ -402,7 +403,7 @@ Personal security, identity, and session management for every staff member.
 ### 2. POSTA Operations Admin (`posta_admin` · `posta_admin`)
 - **Daily Mission:** Manage nationwide POSTA branch staff across all 187 branches, monitor branch loss ratios, track POSTA's 10% commission settlement, and oversee POSTA ICT webhook integration.
 - **Buttons Owned:** All `posta_branch` actions PLUS `Register POSTA User`, `Edit / Reset Password / Deactivate` (POSTA staff only), `Simulate Signed Webhook`, `Settlement CSV / PDF`, `Export CSV`, Disputed Photo Evidence viewer, Branch Analytics.
-- **Cannot Do:** Cannot view/edit LÖWE staff, cannot approve LÖWE underwriting/Maker-Checker decisions, cannot modify NIC/LÖWE tariffs.
+- **Cannot Do:** Cannot view/edit LÖWE staff, cannot approve LÖWE underwriting/Maker-Checker decisions, cannot modify LÖWE tariffs.
 
 ### 3. LÖWE Operations Officer (`lowe_ops`)
 - **Daily Mission:** Back-office agency support bridging POSTA counters and LÖWE departments — assists with shipment intake, records customer payments, issues certificates once approved & reconciled, and logs customer claims.
@@ -419,15 +420,15 @@ Personal security, identity, and session management for every staff member.
 - **Buttons Owned:** All Underwriter buttons at high authority PLUS `Propose Authority Limit`, `Approve / Reject` (Maker-Checker Queue), `Assess` (Claims), Disputed Photo Evidence, Branch Analytics, Audit Trail.
 
 ### 6. LÖWE Finance Officer (`finance` · `lowe_finance`)
-- **Daily Mission:** Safeguard premium collection, reconcile payments, unlock certificate issuance, manage monthly NIC (75%) × LÖWE (15%) × POSTA (10%) settlements, and oversee refunds.
-- **Buttons Owned:** `Record Premium Payment`, `Reconcile`, `Refund (MC)`, `Issue Certificate`, `Cancel` (MC), `Save Revenue Split`, `Settlement CSV / PDF`, `Approve / Reject` (Maker-Checker Queue), `Export CSV`.
+- **Daily Mission:** Safeguard premium collection, reconcile payments, unlock certificate issuance, manage monthly **LÖWE Claims Reserve (70%) + LÖWE Operations (20%) + POSTA Partner Share (10%)** settlements, and oversee refunds.
+- **Buttons Owned:** `Record Premium Payment`, `Reconcile`, `Refund (MC)`, `Issue Certificate`, `Cancel` (MC), `Save Allocation`, `Settlement CSV / PDF`, `Approve / Reject` (Maker-Checker Queue), `Export CSV`.
 
 ### 7. LÖWE Claims Officer (`claims_officer` · `lowe_claims`)
-- **Daily Mission:** Investigate reported losses and QR/OTP-disputed deliveries using dispatch vs. handover photo evidence, set financial reserves, and approve/settle valid claims.
+- **Daily Mission:** Investigate reported losses and QR/OTP-disputed deliveries using dispatch vs. handover photo evidence, set financial reserves, and approve/settle valid claims directly from LÖWE's Claims Reserve Pool (opens directly into `Claims Assessment Desk` Overview).
 - **Buttons Owned:** `Submit Claim Notice`, `Assess` (Reserve, Approved Amount, Status, Notes), `Upload` (Documents), Disputed & Photo Evidence gallery, `View / PDF Certificate`, Customer SMS Log.
 
 ### 8. Compliance Auditor (`auditor` · `lowe_auditor`)
-- **Daily Mission:** Independent, tamper-proof oversight for NIC, TIRA, POSTA, and LÖWE internal audit committees.
+- **Daily Mission:** Independent, tamper-proof oversight for **TIRA regulatory compliance**, POSTA, and LÖWE internal audit committees (opens directly into `READ-ONLY AUDIT MODE` Overview).
 - **Buttons Owned:** Strictly **read-only & export** (`Export CSV`, `Print View`, `Settlement CSV / PDF`, `View / PDF Certificate`, `Verify Certificate`, Branch Analytics, Immutable Audit Trail). Zero write/mutation buttons.
 
 ### 9. LÖWE / LIPCAMS Admin (`lowe_admin` · `lowe_admin`)
@@ -489,7 +490,7 @@ Personal security, identity, and session management for every staff member.
 
 ## 8. 10-Minute Executive Pitch & Live Demo Playbook
 
-Use this structured script when presenting LIPCAMS to **LÖWE Insurance Agency**, **Tanzania Posts Corporation (POSTA)**, or **NIC / TIRA** executives.
+Use this structured script when presenting LIPCAMS to **LÖWE Insurance Agency**, **Tanzania Posts Corporation (POSTA)**, or **TIRA** executives.
 
 > [!TIP]
 > **Pre-Demo Prep (30 Seconds Before You Present):**
@@ -503,7 +504,7 @@ Use this structured script when presenting LIPCAMS to **LÖWE Insurance Agency**
 | **0:00 – 1:30** | **Public Landing Page** | Click **Dar es Salaam** and **Zanzibar** nodes on the live map → switch `EN` / `SW` → search sample tracking ID in the white dock. | *"LIPCAMS connects all **31 regions and 187 POSTA branches** across Mainland Tanzania and Zanzibar. Any customer can track their insured parcel or verify a certificate publicly in Swahili or English — with zero data leakage."* |
 | **1:30 – 3:30** | **`posta_officer`** *(POSTA Branch)* | Click `Staff Sign In` → click **Amina Juma (POSTA)** → open **POSTA Shipments** → click **`+ Register Insured Shipment`** → leave Tracking ID blank (show auto-generation) → enter Value `TZS 12,000,000` + `Fragile goods` + `FRAGILE_SHIELD` → click **`Read & Sign Contract`** → submit → click **`Label`**. | *"Notice three things: (1) Tracking ID auto-generates cleanly if POSTA doesn't supply one; (2) our live tariff automatically applies realistic Fragile loading and flags `TZS 12M` as High-Value Class D; (3) the customer signs a bilingual Contract of Cover and receives a printable **QR Parcel Sticker**."* |
 | **3:30 – 5:00** | **`lowe_underwriter` → `lowe_senior_uw`** *(DUA Proof)* | Use topbar Role Switcher → switch to **`underwriter`** → open **Underwriting Queue** → select the `TZS 12M` shipment → click **`Approve`** *(show the system BLOCKING it cleanly!)* → switch to **`senior_underwriter`** → click **`Approve`**. | *"This is hard **Delegated Underwriting Authority (DUA)** enforcement. Neema's ceiling is TZS 5M, so even if she clicks Approve, the backend rejects it. David, our Senior Underwriter (TZS 100M authority), steps in and approves with full audit trail."* |
-| **5:00 – 6:30** | **`lowe_finance`** *(Payment Gate & Settlement)* | Switch to **`finance`** → open **Payments & Certificates** → **`+ Record Premium Payment`** → click **`Reconcile`** → click **`Issue Certificate`** → click **`PDF`** (show 2-page certificate) → open **Commission & Settlement** (show 75% NIC / 15% LÖWE / 10% POSTA split). | *"No certificate can ever be issued without **both** underwriting approval AND Finance reconciliation. Instantly, we generate a verifiable **2-page bilingual PDF certificate** and update the **NIC × LÖWE × POSTA settlement statement** automatically."* |
+| **5:00 – 6:30** | **`lowe_finance`** *(Payment Gate & Settlement)* | Switch to **`finance`** → open **Payments & Certificates** → **`+ Record Premium Payment`** → click **`Reconcile`** → click **`Issue Certificate`** → click **`PDF`** (show 2-page certificate) → open **Commission & Settlement** (show 70% LÖWE Claims Reserve / 20% LÖWE Operations / 10% POSTA Partner Share). | *"No certificate can ever be issued without **both** underwriting approval AND Finance reconciliation. Instantly, we generate a verifiable **2-page bilingual PDF certificate** under TIRA guidelines, fund LÖWE's **Direct Claims Reserve Pool** so we pay valid claims directly, and calculate POSTA's partner share automatically."* |
 | **6:30 – 8:00** | **`posta_officer` → Customer Phone** *(QR + OTP Handover)* | Switch to **`posta_officer`** → open **Pickup & Handover Desk** → click **`Mark Arrived at Branch`** → click **`Generate QR / OTP Handover`** → show the QR code & 6-digit OTP → either scan with a phone OR demo **`Complete Assisted Counter Handover`** (or submit a **Dispute** to trigger an auto-claim!). | *"This eliminates post-delivery fraud. At pickup, the receiver either scans the QR on their smartphone or gives the **6-digit SMS OTP** to the POSTA clerk if they have a feature phone. If the parcel is damaged, photos are captured right at the counter and a claim opens automatically in LÖWE's Claims Register."* |
 | **8:00 – 9:30** | **`lowe_claims` → `lowe_admin` → `posta_admin`** *(Governance & Scope)* | Switch to **`claims_officer`** → open **Disputed & Photo Evidence** & **Claims Register** → switch to **`lowe_admin`** → open **Integrations & SMS** (show TIRAMIS JSON preview + Signed Webhook) & **LÖWE Staff** → switch to **`posta_admin`** → open **POSTA Staff** & **Branch Analytics**. | *"LÖWE Claims sees dispatch vs. handover photos side by side. Notice strict **organizational isolation**: POSTA Admin manages POSTA branches only; LÖWE Admin manages LÖWE staff only; and our **TIRAMIS JSON preview** proves we are ready for TIRA integration."* |
 | **9:30 – 10:00** | **`lowe_auditor`** *(Audit & Closing)* | Switch to **`auditor`** → open **Audit Log & Reports** → show immutable correlation-ID trail + **`Export CSV`**. | *"Every single click we just made — from counter booking to DUA block, payment reconciliation, handover OTP, and claim creation — is permanently recorded in an immutable audit trail. LIPCAMS is ready to pilot across POSTA branches immediately."* |

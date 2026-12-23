@@ -52,7 +52,8 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
 
   // Shipment form state
   const [tracking, setTracking] = useState('')
-  const [shipType, setShipType] = useState<'Parcel' | 'Cargo'>('Parcel')
+  const [shipType, setShipType] = useState<'Parcel' | 'Cargo' | 'Letter'>('Parcel')
+  const [itemCount, setItemCount] = useState('1')
   const [territory, setTerritory] = useState<'Local' | 'International'>('Local')
   const [productCode, setProductCode] = useState('')
   const [planCode, setPlanCode] = useState<'STANDARD' | 'COMPREHENSIVE' | 'FRAGILE_SHIELD'>('STANDARD')
@@ -128,6 +129,7 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
           shipment_type: shipType,
           territory,
           commodity,
+          item_count: Math.max(1, Number(itemCount) || 1),
           declared_value_tzs: val,
           sender_name: senderName || undefined,
           destination: destination || undefined,
@@ -136,7 +138,7 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
         .catch(() => setLiveQuote(null))
     }, 200)
     return () => clearTimeout(timer)
-  }, [showCreateModal, declaredValue, shipType, territory, commodity, productCode, planCode, senderName, destination])
+  }, [showCreateModal, declaredValue, shipType, itemCount, territory, commodity, productCode, planCode, senderName, destination])
 
   const resetForm = () => {
     setTracking('')
@@ -151,6 +153,7 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
     setOrigin('')
     setDestination('')
     setWeight('1')
+    setItemCount('1')
     setDeclaredValue('')
     setPackagingNotes('')
     setDescription('')
@@ -188,6 +191,7 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
         origin,
         destination,
         weight_kg: Number(weight || 0),
+        item_count: Math.max(1, Number(itemCount) || 1),
         declared_value_tzs: Number(declaredValue),
         packaging_notes: packagingNotes || null,
         description: description || null,
@@ -257,6 +261,24 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
       await loadData()
     } catch (err) {
       notifyError(err, { title: lang === 'sw' ? 'Imeshindwa Kuwasha QR/OTP' : 'Handover Code Failed' })
+    }
+  }
+
+  const handleMarkHandedOver = async (s: ShipmentDetail) => {
+    try {
+      const res = await api.markHandedOver(s.id)
+      notifySuccess(
+        lang === 'sw'
+          ? `Mzigo ${s.posta_tracking_id} umekabidhiwa! SMS yenye kiungo cha e-Service na msimbo imetumwa.`
+          : `Shipment ${s.posta_tracking_id} marked as handed over! Verification & claim link SMS queued.`,
+        {
+          title: lang === 'sw' ? 'Umekabidhiwa & SMS Imetumwa' : 'Handed Over · SMS Sent',
+          refCode: `Code: ${res.otp_code}`,
+        }
+      )
+      await loadData()
+    } catch (err) {
+      notifyError(err, { title: lang === 'sw' ? 'Hatua Haikukamilika' : 'Action Failed' })
     }
   }
 
@@ -472,9 +494,18 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
                           </button>
                         )}
                         {!['DELIVERED_OK', 'DELIVERY_DISPUTED'].includes(s.delivery_status) && (
-                          <button className="btn btn-secondary btn-sm" onClick={() => handleGenerateQr(s)}>
-                            <ShieldIcon size={13} /> Handover / QR
-                          </button>
+                          <>
+                            <button
+                              className="btn btn-primary btn-sm"
+                              onClick={() => handleMarkHandedOver(s)}
+                              title="Mark as handed over and send e-Service claim/verify link via SMS"
+                            >
+                              {lang === 'sw' ? 'Kabidhi (SMS)' : 'Mark Handed Over'}
+                            </button>
+                            <button className="btn btn-secondary btn-sm" onClick={() => handleGenerateQr(s)}>
+                              <ShieldIcon size={13} /> Handover / QR
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -540,12 +571,33 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
                   <label>{t(lang, 'shipment_type')}</label>
                   <select
                     value={shipType}
-                    onChange={(e) => setShipType(e.target.value as 'Parcel' | 'Cargo')}
+                    onChange={(e) => {
+                      const nextType = e.target.value as 'Parcel' | 'Cargo' | 'Letter'
+                      setShipType(nextType)
+                      if (nextType === 'Letter' && !declaredValue) {
+                        setDeclaredValue('550')
+                        setCommodity('Documents')
+                      }
+                    }}
                   >
                     <option value="Parcel">Parcel</option>
                     <option value="Cargo">Cargo</option>
+                    <option value="Letter">{lang === 'sw' ? 'Barua / Letter (TZS 550)' : 'Letter / Barua (TZS 550)'}</option>
                   </select>
                 </div>
+                {shipType === 'Letter' && (
+                  <div className="field">
+                    <label>{lang === 'sw' ? 'Idadi ya Barua (TZS 550/barua)' : 'Number of Letters (TZS 550 each)'}</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10000"
+                      value={itemCount}
+                      onChange={(e) => setItemCount(e.target.value)}
+                      required
+                    />
+                  </div>
+                )}
                 <div className="field">
                   <label>{t(lang, 'territory')}</label>
                   <select
@@ -651,6 +703,7 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
                   <select value={productCode} onChange={(e) => setProductCode(e.target.value)}>
                     <option value="">Auto-assign</option>
                     <option value="LPA">LPA — Local Parcel</option>
+                    <option value="LTR">LTR — Letter / Barua (TZS 550)</option>
                     <option value="IPA">IPA — International Parcel</option>
                     <option value="LCG">LCG — Local Cargo</option>
                     <option value="ICG">ICG — International Cargo</option>

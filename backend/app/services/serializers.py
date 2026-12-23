@@ -168,6 +168,7 @@ def serialize_shipment(s: Shipment) -> ShipmentDetailOut:
         territory=s.territory,
         commodity=s.commodity,
         weight_kg=s.weight_kg,
+        item_count=getattr(s, "item_count", 1) or 1,
         origin=s.origin,
         destination=s.destination,
         declared_value_tzs=s.declared_value_tzs,

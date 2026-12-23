@@ -10,20 +10,37 @@ from app.core.config import settings
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe in-memory sliding-window rate limiter to mitigate bots, brute-force & scraping."""
+    """Thread-safe in-memory sliding-window rate limiter with stale-bucket pruning."""
 
-    def __init__(self) -> None:
+    def __init__(self, max_buckets: int = 10000) -> None:
         self._lock = threading.Lock()
         self._buckets: Dict[str, Deque[float]] = defaultdict(deque)
+        self._max_buckets = max_buckets
+        self._last_prune = time.monotonic()
 
     def reset(self) -> None:
         with self._lock:
             self._buckets.clear()
 
+    def _prune(self, now: float, window_seconds: int) -> None:
+        if now - self._last_prune < 60 and len(self._buckets) < self._max_buckets:
+            return
+        cutoff = now - window_seconds
+        dead_keys = [k for k, dq in self._buckets.items() if not dq or dq[-1] < cutoff]
+        for k in dead_keys:
+            self._buckets.pop(k, None)
+        # Hard cap safeguard against rotating-IP memory exhaustion
+        if len(self._buckets) > self._max_buckets:
+            overflow = len(self._buckets) - self._max_buckets
+            for k in list(self._buckets.keys())[:overflow]:
+                self._buckets.pop(k, None)
+        self._last_prune = now
+
     def check(self, key: str, max_requests: int, window_seconds: int = 60) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
+            self._prune(now, window_seconds)
             q = self._buckets[key]
             while q and q[0] < cutoff:
                 q.popleft()
@@ -37,11 +54,12 @@ class SlidingWindowRateLimiter:
 rate_limiter = SlidingWindowRateLimiter()
 
 
-STRICT_RATE_PREFIXES = (
-    "/api/v1/auth/login",
-    "/api/v1/handover/",
-    "/api/v1/public/track/",
-)
+def _get_client_ip(request: Request) -> str:
+    """Resolve client IP safely behind cPanel/Nginx/Cloudflare reverse proxy."""
+    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64]
+    return (request.client.host if request.client else "unknown")[:64]
 
 
 def _is_strict_endpoint(path: str, method: str) -> bool:
@@ -49,7 +67,11 @@ def _is_strict_endpoint(path: str, method: str) -> bool:
         return True
     if path.startswith("/api/v1/handover/") and method == "POST":
         return True
+    if path.startswith("/api/v1/e-service/"):
+        return True
     if path.startswith("/api/v1/public/track/"):
+        return True
+    if path.startswith("/api/v1/payments/azampay/callback"):
         return True
     if path.startswith("/api/v1/policies/") and method == "GET" and not path.endswith("/pdf") and not path.endswith("/detail"):
         return True
@@ -59,12 +81,17 @@ def _is_strict_endpoint(path: str, method: str) -> bool:
 async def security_headers_and_rate_limit_middleware(request: Request, call_next):
     path = request.url.path
     method = request.method
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _get_client_ip(request)
 
-    # 1. Rate limiting (skip health check & static options)
+    # 1. Block API docs/schema discovery completely in production
+    if settings.is_production and path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+        return JSONResponse(status_code=404, content={"detail": "Resource not found."})
+
+    # 2. Rate limiting (skip health check & CORS preflight)
     if settings.RATE_LIMIT_ENABLED and path.startswith("/api/") and path != "/api/health" and method != "OPTIONS":
         if _is_strict_endpoint(path, method):
-            bucket = f"strict:{client_ip}:{path.split('/')[3] if len(path.split('/')) > 3 else path}"
+            bucket_name = path.split("/")[3] if len(path.split("/")) > 3 else path
+            bucket = f"strict:{client_ip}:{bucket_name}"
             allowed, retry_after = rate_limiter.check(bucket, settings.RATE_LIMIT_AUTH_PER_MIN, 60)
         else:
             bucket = f"api:{client_ip}"
@@ -74,29 +101,47 @@ async def security_headers_and_rate_limit_middleware(request: Request, call_next
             return JSONResponse(
                 status_code=429,
                 content={
-                    "detail": f"Too many requests detected. Please wait {retry_after} seconds and try again.",
+                    "detail": f"Too many requests. Please wait {retry_after} seconds and try again.",
                 },
                 headers={"Retry-After": str(retry_after)},
             )
 
     response = await call_next(request)
 
-    # 2. OWASP Secure HTTP Response Headers
+    # 3. Strip server/technology fingerprinting headers completely
+    for leak_header in ("server", "x-powered-by", "x-aspnet-version", "x-aspnetmvc-version", "via"):
+        if leak_header in response.headers:
+            del response.headers[leak_header]
+
+    # 4. Defense-in-depth OWASP HTTP security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(self)"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(self), payment=(), usb=()"
+    response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+    response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+    response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
     response.headers["X-XSS-Protection"] = "0"
-    if not path.startswith("/docs") and not path.startswith("/openapi.json") and not path.startswith("/redoc"):
+
+    if settings.is_production or not path.startswith(("/docs", "/openapi.json", "/redoc")):
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' data: blob:; "
+            "default-src 'self'; "
+            "img-src 'self' data: blob:; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-            "font-src 'self' https://fonts.gstatic.com; frame-ancestors 'none';"
+            "font-src 'self' https://fonts.gstatic.com; "
+            "script-src 'self'; "
+            "connect-src 'self'; "
+            "object-src 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self'; "
+            "frame-ancestors 'none';"
         )
-    if path.startswith("/api/v1/auth/") or path.startswith("/api/v1/policies/"):
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+
+    if path.startswith("/api/v1/auth/") or path.startswith("/api/v1/policies/") or path.startswith("/api/v1/payments/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
         response.headers["Pragma"] = "no-cache"
-    if settings.ENVIRONMENT == "production":
-        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+
+    if settings.is_production:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload"
 
     return response

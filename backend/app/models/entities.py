@@ -142,6 +142,7 @@ class Shipment(Base):
     territory: Mapped[str] = mapped_column(String(20), nullable=False)
     commodity: Mapped[str] = mapped_column(String(80), nullable=False)
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     origin: Mapped[str] = mapped_column(String(120), nullable=False)
     destination: Mapped[str] = mapped_column(String(120), nullable=False)
     declared_value_tzs: Mapped[float] = mapped_column(Float, nullable=False)
@@ -439,8 +440,9 @@ class CommissionConfig(Base):
     __tablename__ = "commission_configs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
-    nic_share_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.75)
-    lowe_share_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.15)
+    # Mapped to existing DB column for seamless SQLite compatibility; represents LÖWE Claims Reserve Pool
+    claims_reserve_rate: Mapped[float] = mapped_column("nic_share_rate", Float, nullable=False, default=0.70)
+    lowe_share_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.20)
     posta_share_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.10)
     updated_by_name: Mapped[str] = mapped_column(String(120), nullable=False, default="System Default")
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)

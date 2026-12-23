@@ -60,6 +60,7 @@ def estimate_quote(
         commodity=payload.commodity,
         declared_value_tzs=payload.declared_value_tzs,
         plan_code=payload.plan_code,
+        item_count=payload.item_count,
         sender_name=payload.sender_name,
         destination=payload.destination,
     )
@@ -71,6 +72,7 @@ def estimate_quote(
         "base_rate": calc.base_rate,
         "loading_rate": calc.loading_rate,
         "plan_rate": calc.plan_rate,
+        "item_count": payload.item_count,
         "net_premium_tzs": calc.net_premium_tzs,
         "min_premium_applied": calc.min_premium_applied,
         "vat_tzs": calc.vat_tzs,
@@ -138,6 +140,7 @@ def create_shipment(
         commodity=payload.commodity,
         declared_value_tzs=payload.declared_value_tzs,
         plan_code=payload.plan_code,
+        item_count=payload.item_count,
         sender_name=payload.sender_name,
         destination=payload.destination,
     )
@@ -173,6 +176,7 @@ def create_shipment(
         territory=payload.territory,
         commodity=payload.commodity,
         weight_kg=payload.weight_kg,
+        item_count=payload.item_count,
         origin=payload.origin.strip(),
         destination=payload.destination.strip(),
         declared_value_tzs=payload.declared_value_tzs,

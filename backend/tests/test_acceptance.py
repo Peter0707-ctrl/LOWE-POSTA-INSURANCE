@@ -330,8 +330,8 @@ def test_7_and_8_claims_audit_maker_checker_and_csv_reconciliation(client: TestC
     mc = client.post(
         "/api/v1/maker-checker/tariff",
         json={
-            "version_code": "TARIFF-2026-V2-NIC",
-            "name": "NIC Official Tariff v2",
+            "version_code": "TARIFF-2026-V2-TIRA",
+            "name": "LÖWE Official Tariff v2",
             "is_illustrative": False,
             "min_premium_tzs": 7500,
             "vat_rate": 0.18,
@@ -341,7 +341,7 @@ def test_7_and_8_claims_audit_maker_checker_and_csv_reconciliation(client: TestC
             "high_value_threshold_tzs": 10000000,
             "product_rates": {"LPA": 0.012, "IPA": 0.018, "LCG": 0.009, "ICG": 0.014, "FCG": 0.015, "HVC": 0.018, "SPC": 0.025},
             "restricted_commodities": ["Cash / Currency"],
-            "reason": "Post-award NIC official rate activation",
+            "reason": "Updated official LÖWE tariff aligned with TIRA guidelines",
         },
         headers=admin_h,
     )
@@ -355,7 +355,7 @@ def test_7_and_8_claims_audit_maker_checker_and_csv_reconciliation(client: TestC
     # Different authorized checker approves
     ok_app = client.post(
         f"/api/v1/maker-checker/{mc_id}/decide",
-        json={"approve": True, "notes": "Verified against signed NIC schedule"},
+        json={"approve": True, "notes": "Verified against TIRA regulatory guidelines"},
         headers=senior_h,
     )
     assert ok_app.status_code == 200
@@ -363,7 +363,7 @@ def test_7_and_8_claims_audit_maker_checker_and_csv_reconciliation(client: TestC
 
     # Active tariff is now V2
     active_t = client.get("/api/v1/tariffs/active", headers=auditor_h).json()
-    assert active_t["version_code"] == "TARIFF-2026-V2-NIC"
+    assert active_t["version_code"] == "TARIFF-2026-V2-TIRA"
     assert active_t["vat_rate"] == pytest.approx(0.18)
 
     # CSV totals reconcile with summary report
@@ -681,7 +681,7 @@ def test_delivery_handover_qr_otp_photos_and_auto_claim(client: TestClient):
 
 
 def test_enterprise_pitch_features_sms_settlement_analytics_integrations_and_public_track(client: TestClient):
-    """Verify SMS outbox, NIC/LOWE/POSTA settlement split + CSV/PDF, analytics, webhook sim, TIRAMIS & public /track."""
+    """Verify SMS outbox, LOWE Claims Reserve/Ops + POSTA settlement split + CSV/PDF, analytics, webhook sim, TIRAMIS & public /track."""
     posta_h = _login(client, "posta_officer")
     uw_h = _login(client, "lowe_underwriter")
     fin_h = _login(client, "lowe_finance")
@@ -711,12 +711,13 @@ def test_enterprise_pitch_features_sms_settlement_analytics_integrations_and_pub
     assert "BOOKING_CONFIRMED" in events
     assert "POLICY_ISSUED" in events
 
-    # 2. Settlement Statement math (75% NIC, 15% LOWE, 10% POSTA) + CSV + PDF
+    # 2. Settlement Statement math (70% LOWE Claims Reserve, 20% LOWE Ops, 10% POSTA) + CSV + PDF
     settle = client.get("/api/v1/reports/settlement", headers=fin_h).json()
     summ = settle["summary"]
     assert summ["total_reconciled_tzs"] == pytest.approx(prem)
-    assert summ["nic_payable_tzs"] + summ["lowe_commission_tzs"] + summ["posta_distribution_share_tzs"] == pytest.approx(
-        summ["total_net_basis_tzs"]
+    assert (
+        summ["claims_reserve_total_tzs"] + summ["lowe_commission_tzs"] + summ["posta_distribution_share_tzs"]
+        == pytest.approx(summ["total_net_basis_tzs"])
     )
     assert client.get("/api/v1/reports/settlement.csv", headers=fin_h).status_code == 200
     pdf_s = client.get("/api/v1/reports/settlement.pdf", headers=fin_h)
@@ -817,6 +818,79 @@ def test_security_idle_session_logout_lockout_honeypot_magic_bytes_and_headers(c
         data={"otp_code": ho["otp_code"], "condition": "GOOD", "receiver_name": "Real Receiver"},
     )
     assert after_lock.status_code == 400
+
+
+def test_letter_550_pricing_mark_handed_over_eservice_and_security_hardening(client: TestClient):
+    """Verify TZS 550/letter flat fee, Mark Handed Over SMS e-Service claim link, AzamPay signature guard, and zero-leak errors."""
+    posta_h = _login(client, "posta_officer")
+    super_h = _login(client, "super_admin")
+
+    # 1. Single Letter (Barua) charges strictly TZS 550
+    est_1 = client.post(
+        "/api/v1/quotes/estimate",
+        json={
+            "shipment_type": "Letter",
+            "territory": "Local",
+            "commodity": "Documents",
+            "item_count": 1,
+            "declared_value_tzs": 550,
+        },
+        headers=posta_h,
+    )
+    assert est_1.status_code == 200
+    assert est_1.json()["product_code"] == "LTR"
+    assert est_1.json()["total_premium_tzs"] == pytest.approx(550.0)
+
+    # 2. Batch of 4 Letters = 4 x 550 = TZS 2,200
+    letter_payload = _sample_shipment_payload("TZP-LTR-550")
+    letter_payload["shipment_type"] = "Letter"
+    letter_payload["commodity"] = "Documents"
+    letter_payload["item_count"] = 4
+    letter_payload["declared_value_tzs"] = 2200
+    created_res = client.post("/api/v1/shipments", json=letter_payload, headers=posta_h)
+    assert created_res.status_code == 201
+    created = created_res.json()
+    assert created["product_code"] == "LTR"
+    assert created["item_count"] == 4
+    assert created["latest_quote"]["total_premium_tzs"] == pytest.approx(2200.0)
+
+    # 3. Mark as Handed Over sends SMS with e-Service claim/verify link
+    ho_res = client.post(f"/api/v1/shipments/{created['id']}/mark-handed-over", headers=posta_h)
+    assert ho_res.status_code == 201
+    ho_data = ho_res.json()
+    assert ho_data["delivery_status"] == "HANDED_OVER"
+    assert "/e-service/" in ho_data["eservice_url"]
+
+    notifs = client.get("/api/v1/notifications", headers=super_h).json()
+    assert any(n["event_type"] == "HANDOVER_CLAIM_LINK_SMS" for n in notifs)
+
+    # 4. Public e-Service lookup resolves token safely without login
+    es_res = client.get(f"/api/v1/e-service/lookup/{ho_data['token']}")
+    assert es_res.status_code == 200
+    assert es_res.json()["posta_tracking_id"] == "TZP-LTR-550"
+    assert es_res.json()["status"] == "ACTIVE"
+
+    # 5. Unsigned AzamPay webhook callback is strictly rejected (403)
+    bad_cb = client.post("/api/v1/payments/azampay/callback", json={"externalId": "PAY-FAKE", "status": "success"})
+    assert bad_cb.status_code == 403
+
+    # 6. Validation errors never leak Pydantic field schemas or regex internals
+    bad_val = client.post("/api/v1/shipments", json={"shipment_type": "InvalidType"}, headers=posta_h)
+    assert bad_val.status_code == 422
+    assert bad_val.json()["detail"] == "Please review your details and try again."
+
+    # 7. Path traversal / non-image blocked on media endpoint
+    bad_media = client.get("/api/v1/media/..env")
+    assert bad_media.status_code == 404
+
+    # 8. Strict security headers present & fingerprinting stripped
+    hp = client.get("/api/health")
+    assert hp.status_code == 200
+    assert hp.headers.get("x-content-type-options") == "nosniff"
+    assert hp.headers.get("x-frame-options") == "DENY"
+    assert hp.headers.get("cross-origin-opener-policy") == "same-origin"
+    assert "x-powered-by" not in hp.headers
+
 
 
 

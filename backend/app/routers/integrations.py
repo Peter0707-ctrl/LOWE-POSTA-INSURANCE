@@ -32,7 +32,7 @@ from app.models.entities import (
 from app.services.audit import log_audit
 from app.services.certificate import mask_name
 from app.services.notifications import SMS_ADAPTERS, queue_notification
-from app.services.payment import PAYMENT_ADAPTERS
+from app.services.payment import get_payment_adapters
 from app.services.underwriting import get_plan
 
 
@@ -40,7 +40,7 @@ router = APIRouter(prefix="/api/v1", tags=["Notifications, Settlement, Analytics
 
 
 class CommissionConfigRequest(BaseModel):
-    nic_share_pct: float = Field(..., ge=0, le=100)
+    claims_reserve_pct: float = Field(..., ge=0, le=100)
     lowe_share_pct: float = Field(..., ge=0, le=100)
     posta_share_pct: float = Field(..., ge=0, le=100)
 
@@ -63,8 +63,8 @@ def _get_or_init_commission(db: Session) -> CommissionConfig:
     cfg = db.query(CommissionConfig).order_by(CommissionConfig.id.desc()).first()
     if not cfg:
         cfg = CommissionConfig(
-            nic_share_rate=0.75,
-            lowe_share_rate=0.15,
+            claims_reserve_rate=0.70,
+            lowe_share_rate=0.20,
             posta_share_rate=0.10,
             updated_by_name="System Default (Configurable)",
         )
@@ -100,7 +100,7 @@ def _compute_settlement(
     total_reconciled = 0.0
     total_net_basis = 0.0
     total_taxes = 0.0
-    total_nic = 0.0
+    total_reserve = 0.0
     total_lowe = 0.0
     total_posta = 0.0
 
@@ -118,14 +118,14 @@ def _compute_settlement(
         taxes = float((quote.vat_tzs + quote.levy_tzs + quote.stamp_duty_tzs) if quote else 0.0)
         net_basis = max(0.0, float(p.amount_tzs) - taxes)
 
-        nic_amt = round(net_basis * cfg.nic_share_rate, 2)
+        reserve_amt = round(net_basis * cfg.claims_reserve_rate, 2)
         lowe_amt = round(net_basis * cfg.lowe_share_rate, 2)
-        posta_amt = round(net_basis - nic_amt - lowe_amt, 2)
+        posta_amt = round(net_basis - reserve_amt - lowe_amt, 2)
 
         total_reconciled += float(p.amount_tzs)
         total_net_basis += net_basis
         total_taxes += taxes
-        total_nic += nic_amt
+        total_reserve += reserve_amt
         total_lowe += lowe_amt
         total_posta += posta_amt
 
@@ -142,7 +142,7 @@ def _compute_settlement(
                 "amount_tzs": round(float(p.amount_tzs), 2),
                 "taxes_levies_tzs": round(taxes, 2),
                 "net_premium_basis_tzs": round(net_basis, 2),
-                "nic_share_tzs": nic_amt,
+                "claims_reserve_tzs": reserve_amt,
                 "lowe_commission_tzs": lowe_amt,
                 "posta_share_tzs": posta_amt,
             }
@@ -152,7 +152,7 @@ def _compute_settlement(
         "from_date": from_date,
         "to_date": to_date,
         "split_config": {
-            "nic_share_pct": round(cfg.nic_share_rate * 100, 2),
+            "claims_reserve_pct": round(cfg.claims_reserve_rate * 100, 2),
             "lowe_share_pct": round(cfg.lowe_share_rate * 100, 2),
             "posta_share_pct": round(cfg.posta_share_rate * 100, 2),
             "updated_by_name": cfg.updated_by_name,
@@ -162,7 +162,7 @@ def _compute_settlement(
             "total_reconciled_tzs": round(total_reconciled, 2),
             "total_taxes_levies_tzs": round(total_taxes, 2),
             "total_net_basis_tzs": round(total_net_basis, 2),
-            "nic_payable_tzs": round(total_nic, 2),
+            "claims_reserve_total_tzs": round(total_reserve, 2),
             "lowe_commission_tzs": round(total_lowe, 2),
             "posta_distribution_share_tzs": round(total_posta, 2),
         },
@@ -246,14 +246,14 @@ def send_test_notification(
 
 
 # ============================================================
-# 2. COMMISSION & SETTLEMENT STATEMENT (POSTA x LOWE x NIC)
+# 2. PREMIUM ALLOCATION & SETTLEMENT STATEMENT (LOWE x POSTA)
 # ============================================================
 
 @router.get("/reports/commission-config")
 def get_commission_config(_actor: ActorContext = Depends(get_current_actor), db: Session = Depends(get_db)):
     cfg = _get_or_init_commission(db)
     return {
-        "nic_share_pct": round(cfg.nic_share_rate * 100, 2),
+        "claims_reserve_pct": round(cfg.claims_reserve_rate * 100, 2),
         "lowe_share_pct": round(cfg.lowe_share_rate * 100, 2),
         "posta_share_pct": round(cfg.posta_share_rate * 100, 2),
         "updated_by_name": cfg.updated_by_name,
@@ -267,14 +267,14 @@ def update_commission_config(
     actor: ActorContext = Depends(require_user_roles("finance", "lowe_admin", "super_admin", "sys_admin")),
     db: Session = Depends(get_db),
 ):
-    total_pct = round(payload.nic_share_pct + payload.lowe_share_pct + payload.posta_share_pct, 2)
+    total_pct = round(payload.claims_reserve_pct + payload.lowe_share_pct + payload.posta_share_pct, 2)
     if abs(total_pct - 100.0) > 0.01:
         raise HTTPException(
             status_code=400,
-            detail=f"Revenue split percentages must sum to 100% (currently {total_pct:.2f}%).",
+            detail=f"Revenue allocation percentages must sum to 100% (currently {total_pct:.2f}%).",
         )
     cfg = CommissionConfig(
-        nic_share_rate=payload.nic_share_pct / 100.0,
+        claims_reserve_rate=payload.claims_reserve_pct / 100.0,
         lowe_share_rate=payload.lowe_share_pct / 100.0,
         posta_share_rate=payload.posta_share_pct / 100.0,
         updated_by_name=actor.user.full_name if actor.user else actor.username,
@@ -291,7 +291,7 @@ def update_commission_config(
     )
     db.commit()
     return {
-        "nic_share_pct": payload.nic_share_pct,
+        "claims_reserve_pct": payload.claims_reserve_pct,
         "lowe_share_pct": payload.lowe_share_pct,
         "posta_share_pct": payload.posta_share_pct,
         "updated_by_name": cfg.updated_by_name,
@@ -335,8 +335,8 @@ def export_settlement_csv(
             "Reconciled Amount TZS",
             "Taxes & Levies TZS",
             "Net Basis TZS",
-            f"NIC Share ({data['split_config']['nic_share_pct']}%) TZS",
-            f"LOWE Commission ({data['split_config']['lowe_share_pct']}%) TZS",
+            f"LOWE Claims Reserve ({data['split_config']['claims_reserve_pct']}%) TZS",
+            f"LOWE Operations ({data['split_config']['lowe_share_pct']}%) TZS",
             f"POSTA Share ({data['split_config']['posta_share_pct']}%) TZS",
         ]
     )
@@ -356,7 +356,7 @@ def export_settlement_csv(
                     f"{r['amount_tzs']:.2f}",
                     f"{r['taxes_levies_tzs']:.2f}",
                     f"{r['net_premium_basis_tzs']:.2f}",
-                    f"{r['nic_share_tzs']:.2f}",
+                    f"{r['claims_reserve_tzs']:.2f}",
                     f"{r['lowe_commission_tzs']:.2f}",
                     f"{r['posta_share_tzs']:.2f}",
                 ]
@@ -392,10 +392,10 @@ def export_settlement_pdf(
     c.rect(0, h - 34 * mm, w, 34 * mm, fill=1, stroke=0)
     c.setFillColor(colors.white)
     c.setFont("Helvetica-Bold", 16)
-    c.drawString(18 * mm, h - 16 * mm, "LIPCAMS COMMISSION & SETTLEMENT STATEMENT")
+    c.drawString(18 * mm, h - 16 * mm, "LIPCAMS PREMIUM ALLOCATION & SETTLEMENT STATEMENT")
     c.setFont("Helvetica", 9)
     period_str = f"{from_date or 'All-Time'} to {to_date or 'Present'}"
-    c.drawString(18 * mm, h - 24 * mm, f"POSTA Tanzania x LOWE Insurance Agency x NIC  |  Period: {period_str}")
+    c.drawString(18 * mm, h - 24 * mm, f"LOWE Insurance Agency x POSTA Tanzania (TIRA Regulated)  |  Period: {period_str}")
     c.drawRightString(w - 18 * mm, h - 24 * mm, f"Generated: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
 
     # Executive totals band
@@ -408,9 +408,9 @@ def export_settlement_pdf(
     c.drawString(24 * mm, h - 50 * mm, f"Reconciled Total: TZS {s['total_reconciled_tzs']:,.0f}  ({s['reconciled_count']} receipts)")
     c.setFillColor(ink)
     c.setFont("Helvetica", 9.5)
-    c.drawString(24 * mm, h - 58 * mm, f"NIC Principal Insurer ({cfg['nic_share_pct']}%): TZS {s['nic_payable_tzs']:,.0f}")
-    c.drawString(108 * mm, h - 58 * mm, f"LOWE Agency ({cfg['lowe_share_pct']}%): TZS {s['lowe_commission_tzs']:,.0f}")
-    c.drawString(24 * mm, h - 66 * mm, f"POSTA Distribution ({cfg['posta_share_pct']}%): TZS {s['posta_distribution_share_tzs']:,.0f}")
+    c.drawString(24 * mm, h - 58 * mm, f"LOWE Claims Reserve ({cfg['claims_reserve_pct']}%): TZS {s['claims_reserve_total_tzs']:,.0f}")
+    c.drawString(108 * mm, h - 58 * mm, f"LOWE Operations ({cfg['lowe_share_pct']}%): TZS {s['lowe_commission_tzs']:,.0f}")
+    c.drawString(24 * mm, h - 66 * mm, f"POSTA Partner Share ({cfg['posta_share_pct']}%): TZS {s['posta_distribution_share_tzs']:,.0f}")
     c.drawString(108 * mm, h - 66 * mm, f"Taxes & Levies: TZS {s['total_taxes_levies_tzs']:,.0f}")
 
     # Line items table
@@ -420,8 +420,8 @@ def export_settlement_pdf(
     c.drawString(18 * mm, y, "PAYMENT REF")
     c.drawString(52 * mm, y, "TRACKING / POLICY")
     c.drawString(96 * mm, y, "TOTAL TZS")
-    c.drawString(124 * mm, y, "NIC TZS")
-    c.drawString(150 * mm, y, "LOWE TZS")
+    c.drawString(124 * mm, y, "RESERVE TZS")
+    c.drawString(150 * mm, y, "LOWE OPS")
     c.drawString(174 * mm, y, "POSTA TZS")
     y -= 6 * mm
 
@@ -431,7 +431,7 @@ def export_settlement_pdf(
         c.drawString(18 * mm, y, item["payment_ref"][:16])
         c.drawString(52 * mm, y, f"{item['posta_tracking_id']} / {item['policy_no']}"[:24])
         c.drawString(96 * mm, y, f"{item['amount_tzs']:,.0f}")
-        c.drawString(124 * mm, y, f"{item['nic_share_tzs']:,.0f}")
+        c.drawString(124 * mm, y, f"{item['claims_reserve_tzs']:,.0f}")
         c.drawString(150 * mm, y, f"{item['lowe_commission_tzs']:,.0f}")
         c.drawString(174 * mm, y, f"{item['posta_share_tzs']:,.0f}")
         y -= 6 * mm
@@ -440,7 +440,7 @@ def export_settlement_pdf(
 
     c.setFillColor(muted)
     c.setFont("Helvetica", 7.5)
-    c.drawCentredString(w / 2, 14 * mm, "LIPCAMS Settlement Statement  |  Configurable split pending signed NIC & POSTA agreements")
+    c.drawCentredString(w / 2, 14 * mm, "LIPCAMS Settlement Statement  |  LOWE Insurance Agency (Direct Risk Carrier) x POSTA Tanzania · TIRA Regulated")
     c.showPage()
     c.save()
     return Response(
@@ -561,7 +561,7 @@ def integrations_overview(
         ],
         "payment_adapters": [
             {"code": a.code, "display_name": a.display_name, "mode": a.mode, "description": a.description}
-            for a in PAYMENT_ADAPTERS
+            for a in get_payment_adapters()
         ],
         "sms_adapters": SMS_ADAPTERS,
         "tiramis_readiness": {
@@ -648,8 +648,8 @@ def tiramis_cover_note_preview(
             "CoverNoteReferenceNumber": pol.policy_no,
             "AgencyReference": s.insurance_ref,
             "ExternalCourierTrackingId": s.posta_tracking_id,
-            "CompanyCode": "NIC-TZ-PENDING",
-            "AgencyCode": "LOWE-INS-AGENCY-TZ",
+            "CompanyCode": "LOWE-TIRA-TZ",
+            "RegulatorCode": "TIRA-TZ",
             "ProductCode": s.product_code,
             "CoveragePlan": s.plan_code,
             "Territory": s.territory,
@@ -696,6 +696,7 @@ def public_track_parcel(tracking_id: str, db: Session = Depends(get_db)):
         "DISPATCHED": 2,
         "IN_TRANSIT": 2,
         "ARRIVED_BRANCH": 3,
+        "HANDED_OVER": 3,
         "DELIVERED_OK": 4,
         "DELIVERY_DISPUTED": 4,
     }

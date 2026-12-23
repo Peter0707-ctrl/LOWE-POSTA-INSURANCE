@@ -158,6 +158,8 @@ def derive_product_code(
 ) -> str:
     if requested_code:
         return requested_code.upper()
+    if shipment_type == "Letter":
+        return "LTR"
     if commodity in restricted_commodities or commodity == "Special / Restricted":
         return "SPC"
     if declared_value_tzs >= high_value_threshold_tzs or commodity == "High-value goods":
@@ -261,15 +263,20 @@ def calculate_quote(
     commodity: str,
     declared_value_tzs: float,
     plan_code: Optional[str] = "STANDARD",
+    item_count: int = 1,
     sender_name: Optional[str] = None,
     destination: Optional[str] = None,
 ) -> QuoteCalculation:
+    from app.core.config import settings
+
     tariff = get_active_tariff(db)
     rules = json.loads(tariff.rules_json)
     product_rates: dict = rules.get("product_rates", {})
     restricted: List[str] = rules.get("restricted_commodities", DEFAULT_RESTRICTED_COMMODITIES)
     restricted_dests: List[str] = rules.get("restricted_destinations", DEFAULT_RESTRICTED_DESTINATIONS)
     accum_limit = float(rules.get("daily_accumulation_limit_tzs", 15000000.0))
+    letter_fee = float(rules.get("letter_flat_fee_tzs", settings.LETTER_FLAT_FEE_TZS))
+    qty = max(1, int(item_count or 1))
 
     plan = get_plan(plan_code)
 
@@ -282,6 +289,52 @@ def calculate_quote(
         high_value_threshold_tzs=tariff.high_value_threshold_tzs,
         restricted_commodities=restricted,
     )
+
+    # Letter ("Barua") flat-rate charge: TZS 550 per letter
+    if shipment_type == "Letter" or product_code == "LTR":
+        base_rate = 0.0
+        loading_rate = 0.0
+        plan_rate = 0.0
+        min_applied = False
+        net_premium = round(letter_fee * qty, 2)
+        vat_tzs = round(net_premium * float(tariff.vat_rate), 2)
+        levy_tzs = round(net_premium * float(tariff.regulatory_levy_rate), 2)
+        stamp_duty_tzs = round(float(tariff.stamp_duty_tzs), 2)
+        total_premium = round(net_premium + vat_tzs + levy_tzs + stamp_duty_tzs, 2)
+        excess_terms = "Fixed flat fee of TZS 550 per letter (Barua)"
+        assumptions = {
+            "tariff_version": tariff.version_code,
+            "is_illustrative": tariff.is_illustrative,
+            "plan_code": plan["code"],
+            "letter_flat_fee_tzs": letter_fee,
+            "item_count": qty,
+            "base_rate": 0.0,
+            "loading_rate": 0.0,
+            "plan_rate": 0.0,
+            "min_premium_tzs": letter_fee,
+            "vat_rate": tariff.vat_rate,
+            "regulatory_levy_rate": tariff.regulatory_levy_rate,
+            "stamp_duty_tzs": tariff.stamp_duty_tzs,
+            "excess_terms": excess_terms,
+        }
+        return QuoteCalculation(
+            tariff=tariff,
+            product_code="LTR",
+            plan_code=plan["code"],
+            base_rate=0.0,
+            loading_rate=0.0,
+            plan_rate=0.0,
+            net_premium_tzs=net_premium,
+            min_premium_applied=False,
+            vat_tzs=vat_tzs,
+            stamp_duty_tzs=stamp_duty_tzs,
+            levy_tzs=levy_tzs,
+            total_premium_tzs=total_premium,
+            risk_class="A",
+            referral_flags=[],
+            excess_terms=excess_terms,
+            assumptions=assumptions,
+        )
 
     if product_code in product_rates:
         base_rate = float(product_rates[product_code])

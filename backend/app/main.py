@@ -1,4 +1,5 @@
 import gzip
+import logging
 import mimetypes
 import uuid
 from contextlib import asynccontextmanager
@@ -6,8 +7,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
+
+logger = logging.getLogger("lipcams.app")
 
 from app.core.config import settings
 from app.core.security_middleware import security_headers_and_rate_limit_middleware
@@ -33,6 +37,8 @@ async def lifespan(_app: FastAPI):
             if "locked_until" not in cols:
                 conn.execute(text("ALTER TABLE users ADD COLUMN locked_until DATETIME"))
             s_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(shipments)")).fetchall()]
+            if "item_count" not in s_cols:
+                conn.execute(text("ALTER TABLE shipments ADD COLUMN item_count INTEGER NOT NULL DEFAULT 1"))
             if "plan_code" not in s_cols:
                 conn.execute(text("ALTER TABLE shipments ADD COLUMN plan_code VARCHAR(30) NOT NULL DEFAULT 'STANDARD'"))
             if "contract_accepted" not in s_cols:
@@ -62,12 +68,34 @@ async def lifespan(_app: FastAPI):
             us_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(user_sessions)")).fetchall()]
             if us_cols and "session_id" not in us_cols:
                 conn.execute(text("DROP TABLE user_sessions"))
+            # Migrate any previously seeded insurer labels & default revenue split to LÖWE direct risk carrier model
+            p_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(policy_certificates)")).fetchall()]
+            if p_cols:
+                conn.execute(
+                    text(
+                        "UPDATE policy_certificates SET insurer_name = :ins "
+                        "WHERE insurer_name LIKE '%NIC%' OR insurer_name LIKE '%National Insurance%'"
+                    ),
+                    {"ins": settings.PRINCIPAL_INSURER_NAME},
+                )
+            cc_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(commission_configs)")).fetchall()]
+            if cc_cols:
+                conn.execute(
+                    text(
+                        "UPDATE commission_configs SET nic_share_rate = 0.70, lowe_share_rate = 0.20, posta_share_rate = 0.10 "
+                        "WHERE updated_by_name LIKE 'System Default%' AND ABS(nic_share_rate - 0.75) < 0.001"
+                    )
+                )
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
         seed_database(db)
     finally:
         db.close()
+    if settings.is_production and settings.ENABLE_DEMO_QUICK_LOGIN:
+        logger.warning("SECURITY WARNING: ENABLE_DEMO_QUICK_LOGIN should be False in production.")
+    if settings.is_production and "change-in-production" in settings.SECRET_KEY:
+        logger.warning("SECURITY WARNING: Replace default SECRET_KEY in production .env immediately.")
     yield
 
 
@@ -75,23 +103,64 @@ app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description=(
-        "Parcel & Cargo Insurance Management System for LÖWE Insurance Agency and "
-        "Tanzania Posts Corporation (POSTA) integration."
+        "Parcel, Letter & Cargo Insurance Management System for LÖWE Insurance Agency and "
+        "Tanzania Posts Corporation (POSTA)."
     ),
+    docs_url=None if settings.is_production else "/docs",
+    redoc_url=None if settings.is_production else "/redoc",
+    openapi_url=None if settings.is_production else "/openapi.json",
     lifespan=lifespan,
 )
 
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Never expose internal field schemas, regexes, or Pydantic internals to end users."""
+    logger.info("Validation error on %s: %s", request.url.path, exc.errors())
+    return JSONResponse(
+        status_code=422,
+        content={"detail": "Please review your details and try again."},
+    )
+
+
+@app.exception_handler(HTTPException)
+async def safe_http_exception_handler(request: Request, exc: HTTPException):
+    """Mask any 5xx or technical HTTPException detail so internal issues are never revealed."""
+    if exc.status_code >= 500:
+        logger.error("HTTP %s on %s: %s", exc.status_code, request.url.path, exc.detail)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Something went wrong. Please try again shortly."},
+        )
+    return JSONResponse(status_code=exc.status_code, content={"detail": str(exc.detail)})
+
+
+@app.exception_handler(Exception)
+async def safe_unhandled_exception_handler(request: Request, exc: Exception):
+    """Zero-leak catch-all: log internally, return calm generic message to client."""
+    logger.exception("Unhandled error on %s: %s", request.url.path, exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "We could not complete your request right now. Please try again shortly."},
+    )
+
+
 origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
+cors_regex = (
+    None
+    if settings.is_production
+    else (
+        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$"
+        r"|^https://[a-zA-Z0-9.-]+\.(devtunnels\.ms|trycloudflare\.com)$"
+    )
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_origin_regex=(
-        r"^https?://(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+)(:\d+)?$"
-        r"|^https://[a-zA-Z0-9.-]+\.(devtunnels\.ms|trycloudflare\.com)$"
-    ),
+    allow_origin_regex=cors_regex,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-API-Key", "X-Correlation-ID", "X-Signature"],
 )
 
 
@@ -111,6 +180,8 @@ async def correlation_id_middleware(request: Request, call_next):
 
 @app.get("/api/health", tags=["System"])
 def health():
+    if settings.is_production:
+        return {"status": "ok"}
     return {
         "status": "ok",
         "service": "lipcams-api",

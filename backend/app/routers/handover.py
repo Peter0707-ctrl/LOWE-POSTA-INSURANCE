@@ -142,11 +142,14 @@ async def upload_shipment_media(
 
 @router.get("/media/{filename}")
 def serve_shipment_media(filename: str):
+    media_root = MEDIA_DIR.resolve()
     safe = Path(filename).name
-    path = MEDIA_DIR / safe
-    if not path.exists() or not path.is_file():
+    path = (MEDIA_DIR / safe).resolve()
+    if media_root not in path.parents or not path.exists() or not path.is_file():
         raise HTTPException(status_code=404, detail="Media file not found")
-    return FileResponse(path)
+    if path.suffix.lower() not in ALLOWED_IMAGE_EXTS:
+        raise HTTPException(status_code=404, detail="Media file not found")
+    return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
 
 
 @router.post("/shipments/{shipment_id}/transit-status")
@@ -193,6 +196,153 @@ def update_transit_status(
     )
     db.commit()
     return {"shipment_id": shipment.id, "delivery_status": shipment.delivery_status}
+
+
+def _resolve_eservice_base(request: Request) -> str:
+    """Resolve customer-reachable e-Service verification/claim link base URL."""
+    from urllib.parse import urlparse
+
+    for hdr in ("origin", "referer"):
+        val = request.headers.get(hdr)
+        if val:
+            parsed = urlparse(val)
+            if parsed.scheme and parsed.netloc:
+                return f"{parsed.scheme}://{parsed.netloc}/e-service"
+
+    xf_host = request.headers.get("x-forwarded-host")
+    if xf_host:
+        xf_proto = request.headers.get("x-forwarded-proto") or "https"
+        return f"{xf_proto}://{xf_host}/e-service"
+
+    return settings.PUBLIC_ESERVICE_BASE_URL
+
+
+@router.post("/shipments/{shipment_id}/mark-handed-over", status_code=201)
+def mark_parcel_handed_over(
+    shipment_id: int,
+    request: Request,
+    actor: ActorContext = Depends(
+        require_roles("posta_branch", "posta_admin", "lowe_ops", "super_admin", "sys_admin")
+    ),
+    db: Session = Depends(get_db),
+):
+    """Mark parcel/letter as handed over to the customer and immediately send SMS with e-Service claim/verify link."""
+    shipment = db.query(Shipment).filter(Shipment.id == shipment_id).first()
+    if not shipment:
+        raise HTTPException(status_code=404, detail="Shipment not found")
+
+    if shipment.delivery_status in {"DELIVERED_OK", "DELIVERY_DISPUTED"}:
+        raise HTTPException(
+            status_code=400,
+            detail="This shipment has already been verified and finalized.",
+        )
+
+    now = datetime.now(timezone.utc)
+    # Supersede older active codes so only the newly sent SMS link is valid
+    for prev in shipment.handovers:
+        if prev.status == "ACTIVE":
+            prev.status = "SUPERSEDED"
+
+    token = secrets.token_urlsafe(20)
+    otp_code = f"{secrets.randbelow(900000) + 100000}"
+    ttl_hours = settings.CLAIM_VERIFY_LINK_TTL_HOURS
+    expires_at = now + timedelta(hours=ttl_hours)
+
+    handover = DeliveryHandover(
+        shipment_id=shipment.id,
+        token=token,
+        otp_code=otp_code,
+        expires_at=expires_at,
+        status="ACTIVE",
+        handover_mode="SMS_CLAIM_LINK",
+        created_by_id=actor.actor_id,
+    )
+    db.add(handover)
+    shipment.delivery_status = "HANDED_OVER"
+
+    eservice_link = f"{_resolve_eservice_base(request)}/{token}"
+    recipient_phone = shipment.receiver.phone or shipment.sender.phone
+    recipient_name = shipment.receiver.full_name
+
+    db.add(
+        ShipmentEvent(
+            shipment_id=shipment.id,
+            event_type="PARCEL_HANDED_OVER",
+            location=shipment.destination,
+            notes="Handed over to recipient at POSTA counter; SMS verification & claim link dispatched.",
+            source=actor.role,
+            event_timestamp=now,
+        )
+    )
+    queue_notification(
+        db,
+        shipment_id=shipment.id,
+        recipient_phone=recipient_phone,
+        recipient_name=recipient_name,
+        event_type="HANDOVER_CLAIM_LINK_SMS",
+        message_body=(
+            f"POSTA x LOWE e-Service: Your shipment {shipment.posta_tracking_id} has been handed over. "
+            f"Please verify receipt or report any issue within {ttl_hours} hours using link: "
+            f"{eservice_link} | Code: {otp_code}"
+        ),
+    )
+    log_audit(
+        db,
+        action="PARCEL_HANDED_OVER_SMS_SENT",
+        object_type="Shipment",
+        object_id=shipment.insurance_ref,
+        actor=actor,
+        after={
+            "delivery_status": "HANDED_OVER",
+            "expires_at": expires_at.isoformat(),
+            "recipient_phone": recipient_phone,
+            "link_prefix": token[:8],
+        },
+    )
+    db.commit()
+    db.refresh(handover)
+
+    return {
+        "id": handover.id,
+        "shipment_id": shipment.id,
+        "insurance_ref": shipment.insurance_ref,
+        "posta_tracking_id": shipment.posta_tracking_id,
+        "delivery_status": shipment.delivery_status,
+        "token": handover.token,
+        "otp_code": handover.otp_code,
+        "status": handover.status,
+        "expires_at": handover.expires_at,
+        "eservice_url": eservice_link,
+        "handover_url": eservice_link,
+        "qr_image_url": f"/api/v1/handover/{handover.token}/qr.png",
+        "sms_sent_to": recipient_phone,
+    }
+
+
+@router.get("/e-service/lookup/{code}")
+def eservice_lookup_shipment(code: str, db: Session = Depends(get_db)):
+    """Public e-Service lookup by SMS claim token, POSTA tracking ID, or insurance ref (data-minimized)."""
+    raw_code = code.strip()
+    if len(raw_code) < 3:
+        raise HTTPException(status_code=400, detail="Please enter a valid reference or link code.")
+
+    handover = db.query(DeliveryHandover).filter(DeliveryHandover.token == raw_code).first()
+    if handover:
+        return get_public_handover_info(raw_code, db)
+
+    code_up = raw_code.upper()
+    s = (
+        db.query(Shipment)
+        .filter((Shipment.posta_tracking_id == code_up) | (Shipment.insurance_ref == code_up))
+        .first()
+    )
+    if not s:
+        raise HTTPException(status_code=404, detail="We could not find a matching shipment.")
+
+    active_ho = next((h for h in s.handovers if h.status == "ACTIVE"), None)
+    if active_ho:
+        return get_public_handover_info(active_ho.token, db)
+    return get_public_handover_by_tracking(s.posta_tracking_id, db)
 
 
 @router.post("/shipments/{shipment_id}/handover/generate", status_code=201)

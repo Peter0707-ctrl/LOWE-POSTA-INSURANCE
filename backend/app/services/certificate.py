@@ -188,7 +188,7 @@ def render_certificate_pdf_bytes(policy: PolicyCertificate, shipment: Shipment) 
     c.rect(14 * mm, height - 56 * mm, width - 28 * mm, 10 * mm, fill=1, stroke=0)
     c.setFillColor(BRAND_INK)
     c.setFont("Helvetica-Bold", 9)
-    c.drawString(22 * mm, height - 52.5 * mm, f"PRINCIPAL INSURER: {policy.insurer_name}")
+    c.drawString(22 * mm, height - 52.5 * mm, f"RISK CARRIER & CLAIMS PAYER: {policy.insurer_name}")
 
     # Details table
     quote = shipment.quotes[0] if shipment.quotes else None
@@ -251,7 +251,7 @@ def render_certificate_pdf_bytes(policy: PolicyCertificate, shipment: Shipment) 
     c.drawString(
         58 * mm,
         qr_y + 2 * mm,
-        "Issued via LIPCAMS under delegated authority workflow. Subject to approved insurer wording.",
+        "Issued via LIPCAMS under TIRA regulatory guidelines. Claims assessed and settled directly by LOWE.",
     )
 
     # Footer notice (Page 1)
@@ -301,8 +301,8 @@ def render_certificate_pdf_bytes(policy: PolicyCertificate, shipment: Shipment) 
         "1. Contracting Parties & Scope",
         [
             f"Insured (Sender): {shipment.sender.full_name}  |  Consignee: {shipment.receiver.full_name}",
-            f"Courier / Distributor: Tanzania Posts Corporation (POSTA)  |  Agency: LOWE Insurance Agency",
-            f"Principal Risk Carrier: {policy.insurer_name}",
+            f"Courier / Distributor: Tanzania Posts Corporation (POSTA)  |  Regulator: TIRA",
+            f"Risk Carrier & Claims Payer: {policy.insurer_name}",
             f"Covered Transit: {shipment.origin} -> {shipment.destination} ({shipment.territory} {shipment.shipment_type})",
         ],
         py,

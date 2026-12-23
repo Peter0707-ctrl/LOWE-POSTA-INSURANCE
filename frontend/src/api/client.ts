@@ -197,6 +197,7 @@ export interface ShipmentDetail {
   territory: string
   commodity: string
   weight_kg: number
+  item_count?: number
   origin: string
   destination: string
   declared_value_tzs: number
@@ -325,7 +326,7 @@ export interface SettlementReport {
   from_date?: string | null
   to_date?: string | null
   split_config: {
-    nic_share_pct: number
+    claims_reserve_pct: number
     lowe_share_pct: number
     posta_share_pct: number
     updated_by_name: string
@@ -335,7 +336,7 @@ export interface SettlementReport {
     total_reconciled_tzs: number
     total_taxes_levies_tzs: number
     total_net_basis_tzs: number
-    nic_payable_tzs: number
+    claims_reserve_total_tzs: number
     lowe_commission_tzs: number
     posta_distribution_share_tzs: number
   }
@@ -351,7 +352,7 @@ export interface SettlementReport {
     amount_tzs: number
     taxes_levies_tzs: number
     net_premium_basis_tzs: number
-    nic_share_tzs: number
+    claims_reserve_tzs: number
     lowe_commission_tzs: number
     posta_share_tzs: number
   }[]
@@ -496,12 +497,33 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
     /^request failed\s*\(\d+\)/i.test(raw) ||
     lower.includes('internal server error') ||
     lower.includes('sqlite') ||
+    lower.includes('mysql') ||
+    lower.includes('postgres') ||
+    lower.includes('sqlalchemy') ||
     lower.includes('operationalerror') ||
+    lower.includes('integrityerror') ||
     lower.includes('traceback') ||
     lower.includes('unexpected token') ||
     lower.includes('json.parse') ||
     lower.includes('typeerror:') ||
-    lower.includes('syntaxerror:')
+    lower.includes('syntaxerror:') ||
+    lower.includes('keyerror:') ||
+    lower.includes('attributeerror:') ||
+    lower.includes('valueerror:') ||
+    lower.includes('pydantic') ||
+    lower.includes('fastapi') ||
+    lower.includes('httpx') ||
+    lower.includes('azampay') ||
+    lower.includes('exception') ||
+    lower.includes('/api/') ||
+    lower.includes('cors') ||
+    lower.includes('401') ||
+    lower.includes('403') ||
+    lower.includes('404') ||
+    lower.includes('422') ||
+    lower.includes('500') ||
+    lower.includes('502') ||
+    lower.includes('503')
 
   if (looksRawTechnical) {
     return {
@@ -744,6 +766,7 @@ export const api = {
     shipment_type: string
     territory: string
     commodity: string
+    item_count?: number
     declared_value_tzs: number
     sender_name?: string
     destination?: string
@@ -756,6 +779,7 @@ export const api = {
       base_rate: number
       loading_rate: number
       plan_rate: number
+      item_count?: number
       net_premium_tzs: number
       min_premium_applied: boolean
       vat_tzs: number
@@ -795,6 +819,35 @@ export const api = {
 
   getPublicHandoverByTracking: (trackingId: string) =>
     request<PublicHandoverInfo>(`/api/v1/handover/track/${encodeURIComponent(trackingId)}`),
+
+  eserviceLookup: (code: string) =>
+    request<PublicHandoverInfo>(`/api/v1/e-service/lookup/${encodeURIComponent(code)}`),
+
+  markHandedOver: (shipmentId: number) =>
+    request<
+      HandoverSummaryOut & {
+        shipment_id: number
+        insurance_ref: string
+        posta_tracking_id: string
+        delivery_status: string
+        eservice_url: string
+        sms_sent_to?: string | null
+      }
+    >(`/api/v1/shipments/${shipmentId}/mark-handed-over`, { method: 'POST' }),
+
+  initiateAzamPay: (payload: {
+    shipment_id: number
+    account_number: string
+    provider: 'Mpesa' | 'TigoPesa' | 'AirtelMoney' | 'Halopesa' | 'Azampesa'
+    payer_name: string
+  }) =>
+    request<{
+      payment_ref: string
+      amount_tzs: number
+      currency: string
+      status: string
+      message: string
+    }>('/api/v1/payments/azampay/initiate', { method: 'POST', body: JSON.stringify(payload) }),
 
   confirmPublicHandover: async (token: string, formData: FormData) => {
     const optimizedFd = await compressFormDataImages(formData, { maxDimension: 1280, quality: 0.76 })
@@ -954,10 +1007,10 @@ export const api = {
     const suf = qs.toString() ? `?${qs.toString()}` : ''
     return request<SettlementReport>(`/api/v1/reports/settlement${suf}`)
   },
-  updateCommissionConfig: (nic_share_pct: number, lowe_share_pct: number, posta_share_pct: number) =>
-    request<{ nic_share_pct: number; lowe_share_pct: number; posta_share_pct: number }>(
+  updateCommissionConfig: (claims_reserve_pct: number, lowe_share_pct: number, posta_share_pct: number) =>
+    request<{ claims_reserve_pct: number; lowe_share_pct: number; posta_share_pct: number }>(
       '/api/v1/reports/commission-config',
-      { method: 'PUT', body: JSON.stringify({ nic_share_pct, lowe_share_pct, posta_share_pct }) }
+      { method: 'PUT', body: JSON.stringify({ claims_reserve_pct, lowe_share_pct, posta_share_pct }) }
     ),
   downloadSettlementCsv: async (from_date?: string, to_date?: string) => {
     const token = getStoredToken()

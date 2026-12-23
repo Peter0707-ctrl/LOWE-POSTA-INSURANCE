@@ -50,8 +50,8 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   const [analytics, setAnalytics] = useState<PortfolioAnalytics | null>(null)
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
-  const [nicPct, setNicPct] = useState('75')
-  const [lowePct, setLowePct] = useState('15')
+  const [reservePct, setReservePct] = useState('70')
+  const [lowePct, setLowePct] = useState('20')
   const [postaPct, setPostaPct] = useState('10')
 
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -93,8 +93,8 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   const [claimNotes, setClaimNotes] = useState('')
 
   // Tariff Maker form
-  const [tCode, setTCode] = useState('TARIFF-2026-V2-NIC')
-  const [tName, setTName] = useState('NIC Official Tariff Schedule v2')
+  const [tCode, setTCode] = useState('TARIFF-2026-V2-TIRA')
+  const [tName, setTName] = useState('LÖWE Official Tariff Schedule v2')
   const [tMinPrem, setTMinPrem] = useState('5000')
   const [tVat, setTVat] = useState('18')
   const [tLevy, setTLevy] = useState('1')
@@ -134,7 +134,7 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
         .getSettlement(fromDate || undefined, toDate || undefined)
         .then((st) => {
           setSettlement(st)
-          setNicPct(String(st.split_config.nic_share_pct))
+          setReservePct(String(st.split_config.claims_reserve_pct))
           setLowePct(String(st.split_config.lowe_share_pct))
           setPostaPct(String(st.split_config.posta_share_pct))
         })
@@ -456,11 +456,11 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
   const handleSaveSplit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      await api.updateCommissionConfig(Number(nicPct), Number(lowePct), Number(postaPct))
+      await api.updateCommissionConfig(Number(reservePct), Number(lowePct), Number(postaPct))
       notifySuccess(
         lang === 'sw'
-          ? `Mgawanyo wa mapato (NIC ${nicPct}% / LÖWE ${lowePct}% / POSTA ${postaPct}%) umehifadhiwa.`
-          : `Commission split updated (NIC ${nicPct}% / LÖWE ${lowePct}% / POSTA ${postaPct}%).`,
+          ? `Mgawanyo wa mapato (LÖWE Reserve ${reservePct}% / LÖWE Ops ${lowePct}% / POSTA ${postaPct}%) umehifadhiwa.`
+          : `Premium allocation updated (LÖWE Reserve ${reservePct}% / LÖWE Ops ${lowePct}% / POSTA ${postaPct}%).`,
         { title: lang === 'sw' ? 'Mgawanyo Umehifadhiwa' : 'Commission Split Saved' }
       )
       await loadAll()
@@ -1240,7 +1240,7 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
           {settlement && (
             <div className="card section">
               <div className="card-header">
-                <h2>Commission &amp; Settlement Statement (NIC × LÖWE × POSTA)</h2>
+                <h2>Premium Allocation &amp; Settlement Statement (LÖWE × POSTA)</h2>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                   <input
                     type="date"
@@ -1274,19 +1274,19 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
 
               <div className="kpi-grid" style={{ marginBottom: 14 }}>
                 <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">NIC Share ({settlement.split_config.nic_share_pct}%)</div>
+                  <div className="kpi-label">LÖWE Claims Reserve ({settlement.split_config.claims_reserve_pct}%)</div>
                   <div className="kpi-num" style={{ fontSize: 21 }}>
-                    TZS {fmtTzs(settlement.summary.nic_payable_tzs)}
+                    TZS {fmtTzs(settlement.summary.claims_reserve_total_tzs)}
                   </div>
                 </div>
                 <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">LÖWE Commission ({settlement.split_config.lowe_share_pct}%)</div>
+                  <div className="kpi-label">LÖWE Operations ({settlement.split_config.lowe_share_pct}%)</div>
                   <div className="kpi-num" style={{ fontSize: 21 }}>
                     TZS {fmtTzs(settlement.summary.lowe_commission_tzs)}
                   </div>
                 </div>
                 <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">POSTA Share ({settlement.split_config.posta_share_pct}%)</div>
+                  <div className="kpi-label">POSTA Partner Share ({settlement.split_config.posta_share_pct}%)</div>
                   <div className="kpi-num" style={{ fontSize: 21 }}>
                     TZS {fmtTzs(settlement.summary.posta_distribution_share_tzs)}
                   </div>
@@ -1304,20 +1304,20 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   onSubmit={handleSaveSplit}
                   style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}
                 >
-                  <div className="field" style={{ width: 110 }}>
-                    <label>NIC (%)</label>
-                    <input type="number" step="0.5" value={nicPct} onChange={(e) => setNicPct(e.target.value)} />
+                  <div className="field" style={{ width: 140 }}>
+                    <label>LÖWE Reserve (%)</label>
+                    <input type="number" step="0.5" value={reservePct} onChange={(e) => setReservePct(e.target.value)} />
                   </div>
-                  <div className="field" style={{ width: 110 }}>
-                    <label>LÖWE (%)</label>
+                  <div className="field" style={{ width: 130 }}>
+                    <label>LÖWE Ops (%)</label>
                     <input type="number" step="0.5" value={lowePct} onChange={(e) => setLowePct(e.target.value)} />
                   </div>
-                  <div className="field" style={{ width: 110 }}>
+                  <div className="field" style={{ width: 120 }}>
                     <label>POSTA (%)</label>
                     <input type="number" step="0.5" value={postaPct} onChange={(e) => setPostaPct(e.target.value)} />
                   </div>
                   <button className="btn btn-outline btn-sm" type="submit">
-                    Update Split
+                    Update Allocation
                   </button>
                 </form>
               )}
@@ -1606,7 +1606,7 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   <input type="number" value={tStamp} onChange={(e) => setTStamp(e.target.value)} />
                 </div>
                 <div className="field full">
-                  <label>Justification / NIC Schedule Ref *</label>
+                  <label>Justification / TIRA Guideline Ref *</label>
                   <input value={tReason} onChange={(e) => setTReason(e.target.value)} required />
                 </div>
               </div>

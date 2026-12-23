@@ -11,9 +11,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     return { hasError: true }
   }
 
-  componentDidCatch(error: Error) {
-    // Keep technical trace out of the UI; log quietly for developers only
-    console.error('[LIPCAMS UI Recovery]', error.message)
+  componentDidCatch(_error: Error) {
+    // Intentionally suppress internal error traces from client browsers
   }
 
   render() {

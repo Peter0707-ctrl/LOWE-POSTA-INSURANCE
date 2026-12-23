@@ -15,6 +15,8 @@ interface Props {
   lang: Lang
   onChangeLang: (lang: Lang) => void
   onOpenLogin: () => void
+  onOpenEService: () => void
+  onOpenTerms: () => void
   onTrackSubmit: (trackingId: string) => void
   onVerifySubmit: (policyNo: string) => void
 }
@@ -23,6 +25,8 @@ export const LandingPage: React.FC<Props> = ({
   lang,
   onChangeLang,
   onOpenLogin,
+  onOpenEService,
+  onOpenTerms,
   onTrackSubmit,
   onVerifySubmit,
 }) => {
@@ -400,6 +404,13 @@ export const LandingPage: React.FC<Props> = ({
             <button
               type="button"
               className="landing-link-btn"
+              onClick={onOpenEService}
+            >
+              e-Service
+            </button>
+            <button
+              type="button"
+              className="landing-link-btn"
               onClick={() => {
                 setDockTab('verify')
                 document.getElementById('hero-dock')?.scrollIntoView({ behavior: 'smooth' })
@@ -600,6 +611,16 @@ export const LandingPage: React.FC<Props> = ({
               <li>
                 <button type="button" onClick={onOpenLogin}>
                   {isSw ? 'Fedha & Kamisheni' : 'Finance & Settlement'}
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={onOpenEService}>
+                  {isSw ? 'e-Service (Dai & Uhakiki)' : 'e-Service (Verify & Claims)'}
+                </button>
+              </li>
+              <li>
+                <button type="button" onClick={onOpenTerms}>
+                  {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
                 </button>
               </li>
               <li>

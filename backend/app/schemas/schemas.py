@@ -59,13 +59,13 @@ class MfaVerifyRequest(BaseModel):
 
 # --- Shipments & Quotes ---
 
-PRODUCT_CODES = {"LPA", "IPA", "LCG", "ICG", "FCG", "HVC", "SPC"}
+PRODUCT_CODES = {"LPA", "IPA", "LCG", "ICG", "FCG", "HVC", "SPC", "LTR"}
 
 
 class ShipmentCreateRequest(BaseModel):
     posta_tracking_id: Optional[str] = Field(default=None, max_length=80)
     product_code: Optional[str] = Field(default=None, max_length=10)
-    shipment_type: str = Field(..., pattern="^(Parcel|Cargo)$")
+    shipment_type: str = Field(..., pattern="^(Parcel|Cargo|Letter)$")
     territory: str = Field(..., pattern="^(Local|International)$")
     commodity: str = Field(..., min_length=2, max_length=80)
     sender_name: str = Field(..., min_length=2, max_length=150)
@@ -77,6 +77,7 @@ class ShipmentCreateRequest(BaseModel):
     origin: str = Field(..., min_length=2, max_length=120)
     destination: str = Field(..., min_length=2, max_length=120)
     weight_kg: float = Field(default=1.0, ge=0.0)
+    item_count: int = Field(default=1, ge=1, le=10000)
     declared_value_tzs: float = Field(..., gt=0)
     description: Optional[str] = None
     packaging_notes: Optional[str] = None
@@ -111,9 +112,10 @@ class ShipmentCreateRequest(BaseModel):
 class QuoteEstimateRequest(BaseModel):
     product_code: Optional[str] = None
     plan_code: str = Field(default="STANDARD", pattern="^(STANDARD|COMPREHENSIVE|FRAGILE_SHIELD)$")
-    shipment_type: str = Field(..., pattern="^(Parcel|Cargo)$")
+    shipment_type: str = Field(..., pattern="^(Parcel|Cargo|Letter)$")
     territory: str = Field(..., pattern="^(Local|International)$")
     commodity: str
+    item_count: int = Field(default=1, ge=1, le=10000)
     declared_value_tzs: float = Field(..., gt=0)
     sender_name: Optional[str] = None
     destination: Optional[str] = None
@@ -257,6 +259,7 @@ class ShipmentDetailOut(BaseModel):
     territory: str
     commodity: str
     weight_kg: float
+    item_count: int = 1
     origin: str
     destination: str
     declared_value_tzs: float

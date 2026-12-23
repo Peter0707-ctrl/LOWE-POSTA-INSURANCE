@@ -10,7 +10,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     sign_in: 'Sign In',
     demo_switch: 'Quick Role Switch (Pitch Mode)',
     demo_banner:
-      'Configurable Pre-Award Platform: Illustrative rates are loaded as defaults until official NIC/TIRA tariffs and live POSTA API credentials are activated via Maker-Checker.',
+      'Configurable Platform (TIRA Regulated): Illustrative rates are loaded as defaults until official TIRA-compliant tariffs and live POSTA API credentials are activated via Maker-Checker.',
     posta_subtitle: 'Local & international parcel and cargo insurance distribution',
     lowe_subtitle: 'Delegated underwriting, payment reconciliation, certificates, claims & governance',
 
@@ -139,7 +139,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     sign_in: 'Ingia',
     demo_switch: 'Badili Jukumu Haraka (Demo)',
     demo_banner:
-      'Mfumo Unaoweza Kusanidiwa: Viwango vya mfano vimewekwa kwa sasa hadi viwango rasmi vya NIC/TIRA na API za POSTA vitakapowashwa kupitia Maker-Checker.',
+      'Mfumo Unaoweza Kusanidiwa (Chini ya TIRA): Viwango vya mfano vimewekwa kwa sasa hadi viwango rasmi chini ya miongozo ya TIRA na API za POSTA vitakapowashwa kupitia Maker-Checker.',
     posta_subtitle: 'Usajili na usambazaji wa bima ya vifurushi na mizigo ya ndani na kimataifa',
     lowe_subtitle: 'Tathmini ya hatari (Underwriting), uhakiki wa malipo, vyeti, madai na ukaguzi',
 

@@ -29,22 +29,40 @@ class Settings(BaseSettings):
     RATE_LIMIT_API_PER_MIN: int = 180
     JWT_ALGORITHM: str = "HS256"
 
-    # Toggle demo quick-role switcher for POSTA/NIC presentations (set False in production)
+    # Toggle demo quick-role switcher for POSTA/LÖWE presentations (set False in production)
     ENABLE_DEMO_QUICK_LOGIN: bool = True
 
-    # Default POSTA API integration client credentials (configurable in production)
+    # Default POSTA API integration client credentials (configurable in production via .env)
     POSTA_DEMO_API_KEY: str = "lipcams_posta_sandbox_key_2026"
     POSTA_WEBHOOK_SECRET: str = "lipcams_posta_webhook_hmac_secret_2026"
 
-    # Principal insurer placeholder until signed DUA agreement
-    PRINCIPAL_INSURER_NAME: str = "National Insurance Corporation (NIC) — Pending Formal DUA"
-    DEFAULT_WORDING_VERSION: str = "LIPCAMS-PC-WDG-v1.0-DRAFT"
+    # AzamPay Mobile Money API credentials (STRICTLY server-side .env — never exposed to clients)
+    AZAMPAY_ENABLED: bool = False
+    AZAMPAY_APP_NAME: str = ""
+    AZAMPAY_CLIENT_ID: str = ""
+    AZAMPAY_CLIENT_SECRET: str = ""
+    AZAMPAY_API_KEY: str = ""
+    AZAMPAY_WEBHOOK_SECRET: str = ""
+    AZAMPAY_BASE_URL: str = "https://sandbox.azampay.co.tz"
+
+    # Pricing defaults
+    LETTER_FLAT_FEE_TZS: float = 550.0
+
+    # Risk carrier & claims payer (regulated by TIRA guidelines)
+    PRINCIPAL_INSURER_NAME: str = "LÖWE Insurance Agency (TIRA Regulated)"
+    DEFAULT_WORDING_VERSION: str = "LIPCAMS-PC-WDG-v1.0"
     DEFAULT_CONTRACT_VERSION: str = "LIPCAMS-CONTRACT-v1.0"
     PUBLIC_VERIFY_BASE_URL: str = "http://localhost:5173/verify"
     PUBLIC_HANDOVER_BASE_URL: str = "http://localhost:5173/handover"
+    PUBLIC_ESERVICE_BASE_URL: str = "http://localhost:5173/e-service"
     HANDOVER_OTP_TTL_MINUTES: int = 30
+    CLAIM_VERIFY_LINK_TTL_HOURS: int = 72
 
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() == "production"
 
 
 settings = Settings()

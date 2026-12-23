@@ -46,6 +46,9 @@ const CustomerHandoverPage = lazy(() =>
 const DashboardView = lazy(() =>
   import('./pages/DashboardView').then((m) => ({ default: m.DashboardView }))
 )
+const EServicePage = lazy(() =>
+  import('./pages/EServicePage').then((m) => ({ default: m.EServicePage }))
+)
 const IntegrationsPage = lazy(() =>
   import('./pages/IntegrationsPage').then((m) => ({ default: m.IntegrationsPage }))
 )
@@ -66,6 +69,9 @@ const PublicTrackPage = lazy(() =>
 )
 const RoleWorkspacesPage = lazy(() =>
   import('./pages/RoleWorkspacesPage').then((m) => ({ default: m.RoleWorkspacesPage }))
+)
+const TermsPage = lazy(() =>
+  import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
 )
 const UserManagementPage = lazy(() =>
   import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage }))
@@ -109,7 +115,8 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
   const [verifyPolicyParam, setVerifyPolicyParam] = useState('')
   const [publicTrackMode, setPublicTrackMode] = useState(false)
   const [publicTrackParam, setPublicTrackParam] = useState('')
-  const [guestPage, setGuestPage] = useState<'landing' | 'login' | 'verify'>('landing')
+  const [guestPage, setGuestPage] = useState<'landing' | 'login' | 'verify' | 'eservice' | 'terms'>('landing')
+  const [eserviceToken, setEserviceToken] = useState('')
   const [handoverToken, setHandoverToken] = useState('')
   const [handoverTracking, setHandoverTracking] = useState('')
   const [collapsed, setCollapsed] = useState(false)
@@ -223,6 +230,14 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       const trk = path.replace(/^\/track\/?/, '').trim()
       setPublicTrackParam(trk)
       setPublicTrackMode(true)
+    } else if (path.startsWith('/e-service/') || path.startsWith('/claim-verify/')) {
+      const tok = path.replace(/^\/(e-service|claim-verify)\//, '').trim()
+      if (tok) setEserviceToken(tok)
+      setGuestPage('eservice')
+    } else if (path.startsWith('/e-service')) {
+      setGuestPage('eservice')
+    } else if (path.startsWith('/terms')) {
+      setGuestPage('terms')
     } else if (path.startsWith('/verify')) {
       const maybeCode = path.replace(/^\/verify\/?/, '').trim()
       if (maybeCode) setVerifyPolicyParam(maybeCode)
@@ -488,6 +503,11 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
             lang={lang}
             onChangeLang={changeLang}
             onOpenLogin={() => setGuestPage('login')}
+            onOpenEService={() => {
+              setEserviceToken('')
+              setGuestPage('eservice')
+            }}
+            onOpenTerms={() => setGuestPage('terms')}
             onTrackSubmit={(trk) => {
               setPublicTrackParam(trk)
               setPublicTrackMode(true)
@@ -552,6 +572,24 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               onBack={() => {
                 window.history.replaceState({}, '', '/')
                 setVerifyPolicyParam('')
+                setGuestPage('landing')
+              }}
+            />
+          ) : guestPage === 'eservice' ? (
+            <EServicePage
+              lang={lang}
+              initialToken={eserviceToken}
+              onBack={() => {
+                window.history.replaceState({}, '', '/')
+                setEserviceToken('')
+                setGuestPage('landing')
+              }}
+            />
+          ) : guestPage === 'terms' ? (
+            <TermsPage
+              lang={lang}
+              onBack={() => {
+                window.history.replaceState({}, '', '/')
                 setGuestPage('landing')
               }}
             />

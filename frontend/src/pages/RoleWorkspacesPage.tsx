@@ -104,7 +104,8 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   } | null>(null)
 
   // Quote Calculator state
-  const [qType, setQType] = useState<'Parcel' | 'Cargo'>('Parcel')
+  const [qType, setQType] = useState<'Parcel' | 'Cargo' | 'Letter'>('Parcel')
+  const [qCount, setQCount] = useState('1')
   const [qTerritory, setQTerritory] = useState<'Local' | 'International'>('Local')
   const [qCommodity, setQCommodity] = useState('Electronics')
   const [qValue, setQValue] = useState('2500000')
@@ -120,8 +121,8 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   // Settlement state
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
-  const [nicPct, setNicPct] = useState('75')
-  const [lowePct, setLowePct] = useState('15')
+  const [reservePct, setReservePct] = useState('70')
+  const [lowePct, setLowePct] = useState('20')
   const [postaPct, setPostaPct] = useState('10')
 
   // SMS log filter
@@ -142,7 +143,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
       } else if (section === 'settlement') {
         const st = await api.getSettlement(fromDate || undefined, toDate || undefined)
         setSettlement(st)
-        setNicPct(String(st.split_config.nic_share_pct))
+        setReservePct(String(st.split_config.claims_reserve_pct))
         setLowePct(String(st.split_config.lowe_share_pct))
         setPostaPct(String(st.split_config.posta_share_pct))
       } else if (section === 'evidence') {
@@ -182,6 +183,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
               shipment_type: qType,
               territory: qTerritory,
               commodity: qCommodity,
+              item_count: Math.max(1, Number(qCount) || 1),
               declared_value_tzs: val,
               destination: qDest || undefined,
             })
@@ -199,7 +201,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
       }
     }, 220)
     return () => window.clearTimeout(timer)
-  }, [section, qType, qTerritory, qCommodity, qValue, qDest])
+  }, [section, qType, qCount, qTerritory, qCommodity, qValue, qDest])
 
   // Actions
   const handleMarkMilestone = async (s: ShipmentDetail, statusNext: string) => {
@@ -214,6 +216,24 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
       await loadSectionData()
     } catch (err) {
       notifyError(err, { title: isSw ? 'Imeshindwa Kusasisha' : 'Update Failed' })
+    }
+  }
+
+  const handleMarkHandedOver = async (s: ShipmentDetail) => {
+    try {
+      const res = await api.markHandedOver(s.id)
+      notifySuccess(
+        isSw
+          ? `Mzigo ${s.posta_tracking_id} umekabidhiwa! SMS yenye kiungo cha e-Service na msimbo imetumwa.`
+          : `Shipment ${s.posta_tracking_id} marked as handed over! Verification & claim link SMS queued.`,
+        {
+          title: isSw ? 'Umekabidhiwa & SMS Imetumwa' : 'Handed Over · SMS Sent',
+          refCode: `Code: ${res.otp_code}`,
+        }
+      )
+      await loadSectionData()
+    } catch (err) {
+      notifyError(err, { title: isSw ? 'Hatua Haikukamilika' : 'Update Failed' })
     }
   }
 
@@ -310,11 +330,11 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   const handleSaveSplit = async (e: React.FormEvent) => {
     e.preventDefault()
     try {
-      await api.updateCommissionConfig(Number(nicPct), Number(lowePct), Number(postaPct))
+      await api.updateCommissionConfig(Number(reservePct), Number(lowePct), Number(postaPct))
       notifySuccess(
         isSw
-          ? `Mgawanyo wa kamisheni (NIC ${nicPct}% / LÖWE ${lowePct}% / POSTA ${postaPct}%) umehifadhiwa.`
-          : `Commission split updated (NIC ${nicPct}% / LÖWE ${lowePct}% / POSTA ${postaPct}%).`,
+          ? `Mgawanyo wa mapato (LÖWE Reserve ${reservePct}% / LÖWE Ops ${lowePct}% / POSTA ${postaPct}%) umehifadhiwa.`
+          : `Premium allocation updated (LÖWE Reserve ${reservePct}% / LÖWE Ops ${lowePct}% / POSTA ${postaPct}%).`,
         { title: isSw ? 'Mgawanyo Umehifadhiwa' : 'Split Updated' }
       )
       await loadSectionData()
@@ -488,9 +508,14 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
                           </button>
                         )}
                         {s.delivery_status !== 'DELIVERED_OK' && s.delivery_status !== 'DELIVERY_DISPUTED' && (
-                          <button className="btn btn-primary btn-sm" onClick={() => handleOpenHandoverQr(s)}>
-                            <QrCodeIcon size={13} /> {isSw ? 'QR / OTP / NIDA' : 'Handover QR / OTP'}
-                          </button>
+                          <>
+                            <button className="btn btn-primary btn-sm" onClick={() => handleMarkHandedOver(s)}>
+                              {isSw ? 'Kabidhi (SMS)' : 'Mark Handed Over'}
+                            </button>
+                            <button className="btn btn-secondary btn-sm" onClick={() => handleOpenHandoverQr(s)}>
+                              <QrCodeIcon size={13} /> {isSw ? 'QR / OTP / NIDA' : 'Handover QR / OTP'}
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -594,11 +619,24 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
           <div className="form-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))' }}>
             <div className="field">
               <label>{isSw ? 'Aina ya Mzigo' : 'Shipment Type'}</label>
-              <select value={qType} onChange={(e) => setQType(e.target.value as 'Parcel' | 'Cargo')}>
+              <select value={qType} onChange={(e) => setQType(e.target.value as 'Parcel' | 'Cargo' | 'Letter')}>
                 <option value="Parcel">Parcel</option>
                 <option value="Cargo">Cargo</option>
+                <option value="Letter">{isSw ? 'Barua / Letter (TZS 550)' : 'Letter / Barua (TZS 550)'}</option>
               </select>
             </div>
+            {qType === 'Letter' && (
+              <div className="field">
+                <label>{isSw ? 'Idadi ya Barua' : 'Letter Count'}</label>
+                <input
+                  type="number"
+                  min="1"
+                  max="10000"
+                  value={qCount}
+                  onChange={(e) => setQCount(e.target.value)}
+                />
+              </div>
+            )}
             <div className="field">
               <label>{isSw ? 'Eneo la Safari' : 'Territory'}</label>
               <select value={qTerritory} onChange={(e) => setQTerritory(e.target.value as 'Local' | 'International')}>
@@ -868,17 +906,17 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
           <>
             <div className="kpi-grid section">
               <div className="kpi-card">
-                <div className="kpi-label">NIC Payable ({settlement.split_config.nic_share_pct}%)</div>
-                <div className="kpi-num">{fmtTzs(settlement.summary.nic_payable_tzs)}</div>
-                <div className="kpi-sub">Principal Insurer (TZS)</div>
+                <div className="kpi-label">LÖWE Claims Reserve ({settlement.split_config.claims_reserve_pct}%)</div>
+                <div className="kpi-num">{fmtTzs(settlement.summary.claims_reserve_total_tzs)}</div>
+                <div className="kpi-sub">Direct Claims Payout Pool (TZS)</div>
               </div>
               <div className="kpi-card">
-                <div className="kpi-label">LÖWE Commission ({settlement.split_config.lowe_share_pct}%)</div>
+                <div className="kpi-label">LÖWE Operations ({settlement.split_config.lowe_share_pct}%)</div>
                 <div className="kpi-num">{fmtTzs(settlement.summary.lowe_commission_tzs)}</div>
-                <div className="kpi-sub">Agency Commission (TZS)</div>
+                <div className="kpi-sub">Operating Revenue (TZS)</div>
               </div>
               <div className="kpi-card">
-                <div className="kpi-label">POSTA Share ({settlement.split_config.posta_share_pct}%)</div>
+                <div className="kpi-label">POSTA Partner Share ({settlement.split_config.posta_share_pct}%)</div>
                 <div className="kpi-num">{fmtTzs(settlement.summary.posta_distribution_share_tzs)}</div>
                 <div className="kpi-sub">Distribution Share (TZS)</div>
               </div>
@@ -891,14 +929,14 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
 
             {canEditSplit && (
               <div className="card section">
-                <h2>{isSw ? 'Mipangilio ya Mgawanyo wa Mapato (Lazima Iwe 100%)' : 'Revenue Split Configuration (Must Total 100%)'}</h2>
+                <h2>{isSw ? 'Mipangilio ya Mgawanyo wa Mapato (Lazima Iwe 100%)' : 'Premium Allocation Configuration (Must Total 100%)'}</h2>
                 <form onSubmit={handleSaveSplit} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                  <div className="field" style={{ width: 140 }}>
-                    <label>NIC Share (%)</label>
-                    <input type="number" step="0.5" value={nicPct} onChange={(e) => setNicPct(e.target.value)} required />
+                  <div className="field" style={{ width: 165 }}>
+                    <label>LÖWE Claims Reserve (%)</label>
+                    <input type="number" step="0.5" value={reservePct} onChange={(e) => setReservePct(e.target.value)} required />
                   </div>
-                  <div className="field" style={{ width: 140 }}>
-                    <label>LÖWE Share (%)</label>
+                  <div className="field" style={{ width: 155 }}>
+                    <label>LÖWE Operations (%)</label>
                     <input type="number" step="0.5" value={lowePct} onChange={(e) => setLowePct(e.target.value)} required />
                   </div>
                   <div className="field" style={{ width: 140 }}>
@@ -906,7 +944,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
                     <input type="number" step="0.5" value={postaPct} onChange={(e) => setPostaPct(e.target.value)} required />
                   </div>
                   <button className="btn btn-primary" type="submit">
-                    {isSw ? 'Hifadhi Mgawanyo' : 'Save Split'}
+                    {isSw ? 'Hifadhi Mgawanyo' : 'Save Allocation'}
                   </button>
                 </form>
               </div>
@@ -922,8 +960,8 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
                       <th>Branch / Product</th>
                       <th>Reconciled (TZS)</th>
                       <th>Net Basis</th>
-                      <th>NIC</th>
-                      <th>LÖWE</th>
+                      <th>LÖWE Reserve</th>
+                      <th>LÖWE Ops</th>
                       <th>POSTA</th>
                     </tr>
                   </thead>
@@ -940,7 +978,7 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
                         </td>
                         <td className="mono">{fmtTzs(it.amount_tzs)}</td>
                         <td className="mono">{fmtTzs(it.net_premium_basis_tzs)}</td>
-                        <td className="mono">{fmtTzs(it.nic_share_tzs)}</td>
+                        <td className="mono">{fmtTzs(it.claims_reserve_tzs)}</td>
                         <td className="mono">{fmtTzs(it.lowe_commission_tzs)}</td>
                         <td className="mono">{fmtTzs(it.posta_share_tzs)}</td>
                       </tr>
