@@ -4,8 +4,9 @@ import { CameraIcon, CheckCircleIcon, PackageIcon, SearchIcon, ShieldIcon } from
 import { useNotify } from '../components/NotificationProvider'
 import { Lang } from '../i18n/translations'
 import { TermsPage } from './TermsPage'
+import { PrivacyPolicyPage } from './PrivacyPolicyPage'
 
-type EServiceTab = 'claim' | 'track' | 'verify' | 'terms'
+type EServiceTab = 'claim' | 'track' | 'verify' | 'terms' | 'privacy'
 
 interface Props {
   lang: Lang
@@ -174,10 +175,10 @@ export const EServicePage: React.FC<Props> = ({
     }
   }
 
-  if (tab === 'terms') {
+  if (tab === 'terms' || tab === 'privacy') {
     return (
       <div>
-        <div style={{ maxWidth: 860, margin: '18px auto 0', padding: '0 16px' }}>
+        <div style={{ maxWidth: 880, margin: '18px auto 0', padding: '0 16px' }}>
           <div className="eservice-tabs">
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setTab('claim')}>
               {isSw ? 'Thibitisha / Dai' : 'Verify / Claim'}
@@ -188,12 +189,27 @@ export const EServicePage: React.FC<Props> = ({
             <button type="button" className="btn btn-outline btn-sm" onClick={() => setTab('verify')}>
               {isSw ? 'Hakiki Cheti' : 'Verify Policy'}
             </button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setTab('terms')}>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'terms' ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => setTab('terms')}
+            >
               {isSw ? 'Vigezo & Masharti' : 'Terms & Conditions'}
+            </button>
+            <button
+              type="button"
+              className={`btn btn-sm ${tab === 'privacy' ? 'btn-primary' : 'btn-outline'}`}
+              onClick={() => setTab('privacy')}
+            >
+              {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
             </button>
           </div>
         </div>
-        <TermsPage lang={lang} onBack={onBack} />
+        {tab === 'terms' ? (
+          <TermsPage lang={lang} onBack={onBack} onOpenPrivacy={() => setTab('privacy')} />
+        ) : (
+          <PrivacyPolicyPage lang={lang} onBack={onBack} onOpenTerms={() => setTab('terms')} />
+        )}
       </div>
     )
   }
@@ -248,6 +264,13 @@ export const EServicePage: React.FC<Props> = ({
               onClick={() => setTab('terms')}
             >
               {isSw ? 'Vigezo & Masharti' : 'Terms & Conditions'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline"
+              onClick={() => setTab('privacy')}
+            >
+              {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
             </button>
           </div>
         </div>
@@ -464,6 +487,14 @@ export const EServicePage: React.FC<Props> = ({
                         onClick={() => setTab('terms')}
                       >
                         {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+                      </button>
+                      {isSw ? ' na ' : ' and '}
+                      <button
+                        type="button"
+                        className="inline-link-btn"
+                        onClick={() => setTab('privacy')}
+                      >
+                        {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
                       </button>
                       .
                     </p>

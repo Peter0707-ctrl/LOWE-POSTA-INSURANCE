@@ -357,6 +357,17 @@ export const CustomerHandoverPage: React.FC<Props> = ({ lang, token, trackingId,
                       : 'Submit Photos & Open Insurance Claim'}
                   </button>
                 </div>
+                <p className="smallprint" style={{ textAlign: 'center', marginTop: 10 }}>
+                  {isSw ? 'Kwa kuthibitisha au kuwasilisha dai, unakubaliana na ' : 'By confirming or submitting a claim, you agree to our '}
+                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                    {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+                  </a>
+                  {isSw ? ' na ' : ' and '}
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                    {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
+                  </a>
+                  .
+                </p>
               </form>
             )}
           </>

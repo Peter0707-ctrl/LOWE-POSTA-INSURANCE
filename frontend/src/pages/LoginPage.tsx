@@ -136,6 +136,17 @@ export const LoginPage: React.FC<Props> = ({
                 {lang === 'sw' ? 'Fuatilia Mzigo' : 'Track Parcel'}
               </button>
             </div>
+            <p className="smallprint" style={{ marginTop: 12, marginBottom: 0 }}>
+              {lang === 'sw' ? 'Kwa kuingia, unakubaliana na ' : 'By signing in, you agree to our '}
+              <a href="/terms" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                {lang === 'sw' ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+              </a>
+              {lang === 'sw' ? ' na ' : ' and '}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
+              </a>
+              .
+            </p>
           </form>
         </div>
 

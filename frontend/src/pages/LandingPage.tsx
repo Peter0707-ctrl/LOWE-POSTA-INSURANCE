@@ -17,6 +17,7 @@ interface Props {
   onOpenLogin: () => void
   onOpenEService: () => void
   onOpenTerms: () => void
+  onOpenPrivacy: () => void
   onTrackSubmit: (trackingId: string) => void
   onVerifySubmit: (policyNo: string) => void
 }
@@ -27,6 +28,7 @@ export const LandingPage: React.FC<Props> = ({
   onOpenLogin,
   onOpenEService,
   onOpenTerms,
+  onOpenPrivacy,
   onTrackSubmit,
   onVerifySubmit,
 }) => {
@@ -624,6 +626,11 @@ export const LandingPage: React.FC<Props> = ({
                 </button>
               </li>
               <li>
+                <button type="button" onClick={onOpenPrivacy}>
+                  {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
+                </button>
+              </li>
+              <li>
                 <button type="button" onClick={onOpenLogin}>
                   {isSw ? 'Ingia (Watumishi)' : 'Staff Portal Sign In'}
                 </button>
@@ -691,6 +698,24 @@ export const LandingPage: React.FC<Props> = ({
 
             <div className="aisle-credit-line">
               <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
+              <span className="aisle-dot">·</span>
+              <button
+                type="button"
+                className="inline-link-btn"
+                style={{ color: '#C2D8E8' }}
+                onClick={onOpenTerms}
+              >
+                {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+              </button>
+              <span className="aisle-dot">·</span>
+              <button
+                type="button"
+                className="inline-link-btn"
+                style={{ color: '#C2D8E8' }}
+                onClick={onOpenPrivacy}
+              >
+                {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
+              </button>
               <span className="aisle-dot">·</span>
               <span className="aisle-powered-text">
                 Powered by <strong>Crest</strong>

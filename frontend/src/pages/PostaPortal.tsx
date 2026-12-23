@@ -741,7 +741,17 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
                         onChange={(e) => setContractAccepted(e.target.checked)}
                         style={{ width: 'auto' }}
                       />
-                      Customer accepts Transit Insurance Contract &amp; Counter QR/OTP Handover Terms *
+                      <span>
+                        Customer accepts Transit Insurance Contract,{' '}
+                        <a href="/terms" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                          Terms &amp; Conditions
+                        </a>{' '}
+                        &amp;{' '}
+                        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
+                          Privacy Policy
+                        </a>{' '}
+                        *
+                      </span>
                     </label>
                     {selectedPlanObj && (
                       <button

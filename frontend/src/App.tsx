@@ -73,6 +73,9 @@ const RoleWorkspacesPage = lazy(() =>
 const TermsPage = lazy(() =>
   import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
 )
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage }))
+)
 const UserManagementPage = lazy(() =>
   import('./pages/UserManagementPage').then((m) => ({ default: m.UserManagementPage }))
 )
@@ -115,7 +118,15 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
   const [verifyPolicyParam, setVerifyPolicyParam] = useState('')
   const [publicTrackMode, setPublicTrackMode] = useState(false)
   const [publicTrackParam, setPublicTrackParam] = useState('')
-  const [guestPage, setGuestPage] = useState<'landing' | 'login' | 'verify' | 'eservice' | 'terms'>('landing')
+  const [guestPage, setGuestPage] = useState<'landing' | 'login' | 'verify' | 'eservice' | 'terms' | 'privacy'>('landing')
+
+  const openGuestPage = (
+    page: 'landing' | 'login' | 'verify' | 'eservice' | 'terms' | 'privacy',
+    urlPath: string
+  ) => {
+    window.history.replaceState({}, '', urlPath)
+    setGuestPage(page)
+  }
   const [eserviceToken, setEserviceToken] = useState('')
   const [handoverToken, setHandoverToken] = useState('')
   const [handoverTracking, setHandoverTracking] = useState('')
@@ -236,6 +247,8 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       setGuestPage('eservice')
     } else if (path.startsWith('/e-service')) {
       setGuestPage('eservice')
+    } else if (path.startsWith('/privacy')) {
+      setGuestPage('privacy')
     } else if (path.startsWith('/terms')) {
       setGuestPage('terms')
     } else if (path.startsWith('/verify')) {
@@ -502,19 +515,20 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
           <LandingPage
             lang={lang}
             onChangeLang={changeLang}
-            onOpenLogin={() => setGuestPage('login')}
+            onOpenLogin={() => openGuestPage('login', '/login')}
             onOpenEService={() => {
               setEserviceToken('')
-              setGuestPage('eservice')
+              openGuestPage('eservice', '/e-service')
             }}
-            onOpenTerms={() => setGuestPage('terms')}
+            onOpenTerms={() => openGuestPage('terms', '/terms')}
+            onOpenPrivacy={() => openGuestPage('privacy', '/privacy')}
             onTrackSubmit={(trk) => {
               setPublicTrackParam(trk)
               setPublicTrackMode(true)
             }}
             onVerifySubmit={(pol) => {
               setVerifyPolicyParam(pol)
-              setGuestPage('verify')
+              openGuestPage('verify', '/verify')
             }}
           />
         </Suspense>
@@ -588,27 +602,53 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
           ) : guestPage === 'terms' ? (
             <TermsPage
               lang={lang}
-              onBack={() => {
-                window.history.replaceState({}, '', '/')
-                setGuestPage('landing')
-              }}
+              onBack={() => openGuestPage('landing', '/')}
+              onOpenPrivacy={() => openGuestPage('privacy', '/privacy')}
+            />
+          ) : guestPage === 'privacy' ? (
+            <PrivacyPolicyPage
+              lang={lang}
+              onBack={() => openGuestPage('landing', '/')}
+              onOpenTerms={() => openGuestPage('terms', '/terms')}
             />
           ) : (
             <LoginPage
               lang={lang}
               sessionNotice={sessionNotice}
               onAuthenticated={handleAuth}
-              onOpenVerify={() => setGuestPage('verify')}
+              onOpenVerify={() => openGuestPage('verify', '/verify')}
               onOpenTrack={() => setPublicTrackMode(true)}
-              onBackHome={() => setGuestPage('landing')}
+              onBackHome={() => openGuestPage('landing', '/')}
             />
           )}
         </Suspense>
 
         <footer className="app-subtle-footer">
           <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
-          <span>
-            Powered by <strong>CREST</strong>
+          <span className="legal-inline-footer-links">
+            <a
+              href="/terms"
+              onClick={(e) => {
+                e.preventDefault()
+                openGuestPage('terms', '/terms')
+              }}
+            >
+              {lang === 'sw' ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+            </a>
+            <span>·</span>
+            <a
+              href="/privacy"
+              onClick={(e) => {
+                e.preventDefault()
+                openGuestPage('privacy', '/privacy')
+              }}
+            >
+              {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
+            </a>
+            <span>·</span>
+            <span>
+              Powered by <strong>CREST</strong>
+            </span>
           </span>
         </footer>
       </div>
@@ -1018,8 +1058,18 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
 
         <footer className="app-subtle-footer">
           <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · POSTA Integration</span>
-          <span>
-            Powered by <strong>CREST</strong>
+          <span className="legal-inline-footer-links">
+            <a href="/terms" target="_blank" rel="noopener noreferrer">
+              {lang === 'sw' ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+            </a>
+            <span>·</span>
+            <a href="/privacy" target="_blank" rel="noopener noreferrer">
+              {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
+            </a>
+            <span>·</span>
+            <span>
+              Powered by <strong>CREST</strong>
+            </span>
           </span>
         </footer>
       </div>
