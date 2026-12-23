@@ -64,8 +64,8 @@ export const LandingPage: React.FC<Props> = ({
         {
           num: '02',
           icon: <CheckCircleIcon size={18} />,
-          title: 'LÖWE Underwriting',
-          desc: 'Tathmini ya hatari kwa mipaka ya mamlaka (DUA), uhakiki wa malipo, na cheti cha PDF chenye QR.',
+          title: 'Uhakiki wa LÖWE',
+          desc: 'Tathmini ya haraka ya hatari, uthibitisho wa malipo, na cheti cha kidijitali kinachohakikiwa.',
         },
         {
           num: '03',
@@ -90,8 +90,8 @@ export const LandingPage: React.FC<Props> = ({
         {
           num: '02',
           icon: <CheckCircleIcon size={18} />,
-          title: 'LÖWE Underwriting',
-          desc: 'Delegated authority risk assessment, reconciled premium confirmation, and instant 2-page PDF/QR certificate.',
+          title: 'LÖWE Protection',
+          desc: 'Swift risk review, payment confirmation, and instant verifiable digital certificate.',
         },
         {
           num: '03',
