@@ -20,39 +20,39 @@ const CLAUSES: Clause[] = [
     titleEn: '1. Parties, Acceptance & Electronic Binding Effect',
     titleSw: '1. Wahusika, Ridhaa na Nguvu ya Kisheria ya Kielektroniki',
     bodyEn: [
-      'By registering any parcel, cargo, or letter ("Shipment") for protection through LÖWE, ticking any acceptance box, completing payment via AzamPay Mobile Money or POSTA counter settlement, or using the e-Service or handover link, the Sender, Receiver, and Customer unconditionally agree to be bound by these Terms and Conditions.',
+      'By registering any parcel, cargo, or letter ("Shipment") for protection through LÖWE, ticking any acceptance box, completing payment through any approved payment channel, or using our customer portal or handover confirmation link, the Sender, Receiver, and Customer unconditionally agree to be bound by these Terms and Conditions.',
       'Coverage is provided and administered by LÖWE Insurance Agency ("LÖWE") in partnership with Tanzania Posts Corporation ("POSTA") under applicable guidelines of the Tanzania Insurance Regulatory Authority (TIRA), the Law of Contract Act (Cap. 345), and the Electronic Transactions Act, 2015. Electronic approvals, OTP codes, timestamps, and digital acknowledgements carry full legally binding force.',
     ],
     bodySw: [
-      'Kwa kusajili kifurushi, mzigo, au barua ("Mzigo") kupitia LÖWE, kuweka alama ya ridhaa, kukamilisha malipo kupitia AzamPay au kaunta ya POSTA, au kutumia huduma ya e-Service au kiungo cha makabidhiano, Mtumaji, Mpokeaji, na Mteja wanakubali bila masharti kufungwa na Vigezo na Masharti haya.',
+      'Kwa kusajili kifurushi, mzigo, au barua ("Mzigo") kupitia LÖWE, kuweka alama ya ridhaa, kukamilisha malipo kupitia njia yoyote iliyoidhinishwa, au kutumia huduma yetu ya mtandaoni au kiungo cha makabidhiano, Mtumaji, Mpokeaji, na Mteja wanakubali bila masharti kufungwa na Vigezo na Masharti haya.',
       'Bima hii inatolewa na kusimamiwa na LÖWE Insurance Agency ("LÖWE") kwa ushirikiano na Shirika la Posta Tanzania ("POSTA") chini ya miongozo ya TIRA, Sheria ya Mikataba (Cap. 345), na Sheria ya Miamala ya Kielektroniki ya mwaka 2015. Uthibitisho wa kielektroniki, misimbo ya OTP na kumbukumbu za muda vina nguvu kamili ya kisheria.',
     ],
   },
   {
-    titleEn: '2. AzamPay Mobile Money & Payment Finality',
-    titleSw: '2. Malipo ya Simu (AzamPay) na Uthibitisho wa Mwisho',
+    titleEn: '2. Payments & Confirmation Finality',
+    titleSw: '2. Malipo na Uthibitisho wa Mwisho',
     bodyEn: [
-      'All mobile money premiums processed via AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, or AzamPesa) constitute valid consideration ONLY once confirmed and reconciled as paid inside LÖWE records. Initiating a prompt, screenshot, SMS draft, or unconfirmed transaction does NOT create active insurance cover and confers NO right to claim.',
-      'All third-party payment gateway charges, mobile network operator fees, and statutory levies deducted during payment are strictly non-refundable. LÖWE bears zero liability for network delays, mobile money outages, wrong phone numbers entered by the customer, or duplicate user-initiated deductions.',
-      'Where a verified duplicate payment is established solely through confirmed gateway error, any approved refund shall be processed exclusively via Maker-Checker approval, net of non-recoverable transaction and administrative costs, within 14–30 business days.',
+      'All premiums paid through approved electronic or counter payment channels constitute valid cover ONLY once formally confirmed as received in LÖWE records. Initiating a payment request, draft message, or unverified receipt does NOT create active insurance cover and confers NO right to claim.',
+      'All third-party payment transaction charges, network fees, and statutory levies deducted during payment are strictly non-refundable. LÖWE bears zero liability for payment delays, service interruptions, wrong phone numbers entered by the customer, or duplicate user-initiated deductions.',
+      'Where a verified duplicate payment is established solely through confirmed processing error, any approved refund shall be processed after formal review, net of non-recoverable transaction and administrative costs, within 14–30 business days.',
     ],
     bodySw: [
-      'Malipo yote ya bima kupitia AzamPay (M-Pesa, Tigo Pesa / Mixx by Yas, Airtel Money, Halopesa, au AzamPesa) yanakuwa halali TU baada ya kuthibitishwa na kuhakikiwa ndani ya kumbukumbu za LÖWE. Kuanzisha ombi la malipo au picha ya risiti isiyohakikiwa HAKUUNDI bima hai wala haki ya kudai fidia.',
-      'Ada za miamala ya simu, makato ya mtandao na tozo za kisheria hazirudishwi. LÖWE haiwajibiki kwa ucheleweshaji wa mitandao, kukatika kwa huduma za malipo, makosa ya mteja kuweka namba isiyo sahihi, au makato ya kurudia yaliyosababishwa na mtumiaji.',
-      'Pale malipo ya ziada yatakapothibitishwa kwa kosa halisi la malipo, marejesho yoyote yatakayoidhinishwa yatapitia Maker-Checker na kukatwa gharama za miamala na utawala, ndani ya siku 14–30 za kazi.',
+      'Malipo yote ya bima kupitia njia zilizoidhinishwa za kielektroniki au kaunta yanakuwa halali TU baada ya kuthibitishwa rasmi ndani ya kumbukumbu za LÖWE. Kuanzisha ombi la malipo au risiti isiyohakikiwa HAKUUNDI bima hai wala haki ya kudai fidia.',
+      'Ada za miamala, makato ya mtandao na tozo za kisheria hazirudishwi. LÖWE haiwajibiki kwa ucheleweshaji wa malipo, kukatika kwa huduma za malipo, makosa ya mteja kuweka namba isiyo sahihi, au makato ya kurudia yaliyosababishwa na mtumiaji.',
+      'Pale malipo ya ziada yatakapothibitishwa kwa kosa halisi la muamala, marejesho yoyote yatakayoidhinishwa yatapitia mapitio rasmi na kukatwa gharama za miamala na utawala, ndani ya siku 14–30 za kazi.',
     ],
   },
   {
-    titleEn: '3. Letter ("Barua") TZS 550 Pricing & Parcel Tariffs',
-    titleSw: '3. Viwango vya Barua (TZS 550) na Vifurushi',
+    titleEn: '3. Protection Fees & Tariff Schedule',
+    titleSw: '3. Ada za Ulinzi na Viwango vya Bima',
     bodyEn: [
-      'Each registered Letter ("Barua") carries a fixed flat protection fee of TZS 550 per letter item. Multi-letter batches are billed strictly as TZS 550 multiplied by the declared item count.',
-      'Parcel and cargo premiums follow the active LÖWE tariff schedule based on product class, route, commodity risk loading, plan selection, and declared value. Reconciled premiums are non-refundable once transit begins or cover attaches. LÖWE reserves the right to revise tariffs, minimums, and loadings prospectively at any time.',
+      'Each registered letter carries the applicable published flat protection fee per item. Multi-item batches are billed strictly according to the declared quantity.',
+      'Parcel and cargo premiums follow the active LÖWE tariff schedule based on product class, route, commodity risk, plan selection, and declared value. Confirmed premiums are non-refundable once transit begins or cover attaches. LÖWE reserves the right to revise tariffs, minimums, and loadings prospectively at any time.',
       'Letter protection applies strictly to documented transit loss while in POSTA custody and excludes cash, bearer instruments, negotiable securities, jewelry, personal documents of unverified value, or consequential losses.',
     ],
     bodySw: [
-      'Kila Barua iliyosajiliwa inatozwa ada maalum ya TZS 550 kwa kila barua. Barua nyingi zinatozwa TZS 550 ikizidishwa na idadi ya barua zilizosajiliwa.',
-      'Malipo ya vifurushi na mizigo yanafuata viwango vinavyotumika vya LÖWE kulingana na aina ya bidhaa, safari, hatari, mpango na thamani iliyotangazwa. Malipo yaliyohakikiwa hayarudishwi mara safari inapoanza. LÖWE ina haki ya kurekebisha viwango wakati wowote kwa mizigo ijayo.',
+      'Kila barua iliyosajiliwa inatozwa ada rasmi ya ulinzi iliyochapishwa kwa kila kipengee. Mizigo ya idadi nyingi inatozwa kulingana na idadi halisi iliyosajiliwa.',
+      'Malipo ya vifurushi na mizigo yanafuata viwango vinavyotumika vya LÖWE kulingana na aina ya bidhaa, safari, hatari, mpango na thamani iliyotangazwa. Malipo yaliyothibitishwa hayarudishwi mara safari inapoanza. LÖWE ina haki ya kurekebisha viwango wakati wowote kwa mizigo ijayo.',
       'Ulinzi wa barua unahusu upotevu uliothibitishwa ukiwa chini ya POSTA pekee na hauhusishi fedha taslimu, hati za thamani zinazoweza kubadilishwa kuwa pesa, vito, au hasara ya kibiashara isiyo ya moja kwa moja.',
     ],
   },
@@ -138,8 +138,8 @@ export const TermsPage: React.FC<Props> = ({ lang, onBack, onOpenPrivacy }) => {
                 </h2>
                 <div className="legal-doc-meta">
                   {isSw
-                    ? 'Toleo: LOWE-TC-v2.0 · LÖWE Insurance Agency × POSTA Tanzania · AzamPay, Barua TZS 550 & SMS/e-Service'
-                    : 'Version: LOWE-TC-v2.0 · LÖWE Insurance Agency × POSTA Tanzania · AzamPay, TZS 550 Letters & SMS/e-Service'}
+                    ? 'Toleo: LOWE-TC-v2.1 · LÖWE Insurance Agency × POSTA Tanzania'
+                    : 'Version: LOWE-TC-v2.1 · LÖWE Insurance Agency × POSTA Tanzania'}
                 </div>
               </div>
             </div>
@@ -172,8 +172,8 @@ export const TermsPage: React.FC<Props> = ({ lang, onBack, onOpenPrivacy }) => {
 
           <p className="smallprint legal-doc-footer-note">
             {isSw
-              ? '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · Kwa kuendelea kutumia LÖWE, e-Service, au kulipa kupitia AzamPay / POSTA, unathibitisha umesoma na kukubaliana na Vigezo na Masharti haya.'
-              : '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · By continuing to use LÖWE, e-Service, or paying via AzamPay / POSTA, you confirm that you have read and agreed to these Terms and Conditions.'}
+              ? '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · Kwa kuendelea kutumia huduma zetu, unathibitisha umesoma na kukubaliana na Vigezo na Masharti haya.'
+              : '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · By continuing to use our services, you confirm that you have read and agreed to these Terms and Conditions.'}
           </p>
         </div>
       </div>

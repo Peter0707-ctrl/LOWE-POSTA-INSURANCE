@@ -195,8 +195,9 @@ export const LoginPage: React.FC<Props> = ({
           )}
 
           <div className="smallprint" style={{ marginTop: 14 }}>
-            LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA) · RBAC &amp; Delegated Underwriting Authority
-            enforced server-side.
+            {lang === 'sw'
+              ? 'LÖWE Insurance Agency × Shirika la Posta Tanzania (POSTA) · Ufikiaji usioidhinishwa umepigwa marufuku.'
+              : 'LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA) · Protected workspace — unauthorized access is prohibited.'}
           </div>
         </div>
       </div>

@@ -56,10 +56,10 @@ const PRIVACY_CLAUSES: Clause[] = [
     titleEn: '4. Controlled Sharing with Authorized Parties',
     titleSw: '4. Ushirikishaji wa Data kwa Mashirika Yanayoruhusiwa',
     bodyEn: [
-      'LÖWE does NOT sell, rent, or trade personal data. Information is shared strictly on a need-to-know basis with: (a) POSTA branches for dispatch, tracking, and counter handover verification; (b) authorized payment service providers (including AzamPay and mobile money networks) strictly to initiate, confirm, and reconcile premiums; (c) SMS/messaging partners solely to deliver handover codes, verification links, and policy alerts; (d) professional auditors, legal advisers, and reinsurers bound by confidentiality; and (e) TIRA, law enforcement, courts, or competent authorities where required by Tanzanian law or to investigate suspected fraud or cybercrime.',
+      'LÖWE does NOT sell, rent, or trade personal data. Information is shared strictly on a need-to-know basis with: (a) POSTA branches for dispatch, tracking, and counter handover verification; (b) authorized payment service providers strictly to initiate and confirm premiums; (c) authorized messaging partners solely to deliver verification links and policy alerts; (d) professional auditors, legal advisers, and reinsurers bound by confidentiality; and (e) TIRA, law enforcement, courts, or competent authorities where required by Tanzanian law or to investigate suspected fraud or cybercrime.',
     ],
     bodySw: [
-      'LÖWE HAIUZI wala kukodisha taarifa binafsi. Taarifa hushirikishwa kwa uangalifu na wale tu wanaohitaji kwa kazi halali: (a) matawi ya POSTA kwa usajili, ufuatiliaji na makabidhiano; (b) watoa huduma wa malipo walioidhinishwa (ikiwemo AzamPay na mitandao ya simu) kwa uthibitisho wa malipo pekee; (c) watoa huduma wa SMS kwa kutuma misimbo na viungo vya uthibitisho; (d) wakaguzi, washauri wa kisheria na reinsurers waliofungwa na usiri; na (e) TIRA, vyombo vya sheria au mahakama pale sheria ya Tanzania inapohitaji.',
+      'LÖWE HAIUZI wala kukodisha taarifa binafsi. Taarifa hushirikishwa kwa uangalifu na wale tu wanaohitaji kwa kazi halali: (a) matawi ya POSTA kwa usajili, ufuatiliaji na makabidhiano; (b) watoa huduma wa malipo walioidhinishwa kwa uthibitisho wa malipo pekee; (c) watoa huduma wa ujumbe kwa kutuma viungo vya uthibitisho na taarifa za sera; (d) wakaguzi, washauri wa kisheria na reinsurers waliofungwa na usiri; na (e) TIRA, vyombo vya sheria au mahakama pale sheria ya Tanzania inapohitaji.',
     ],
   },
   {
