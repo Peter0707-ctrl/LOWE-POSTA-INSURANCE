@@ -112,8 +112,7 @@ export default {
     // 3. Serve static assets (with SPA fallback to /index.html)
     let assetRes = await env.ASSETS.fetch(request);
     if (assetRes.status === 404 && !path.includes('.')) {
-      const spaReq = new Request(new URL('/index.html', url.origin), request);
-      assetRes = await env.ASSETS.fetch(spaReq);
+      assetRes = await env.ASSETS.fetch(new Request(new URL('/', url.origin), { method: 'GET' }));
     }
 
     const headers = new Headers(assetRes.headers);
