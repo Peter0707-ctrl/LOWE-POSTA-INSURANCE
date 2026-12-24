@@ -260,14 +260,6 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       setGuestPage('login')
     }
 
-    api
-      .demoPersonas()
-      .then((res) => {
-        setDemoMode(res.demo_mode)
-        setPersonas(res.personas)
-      })
-      .catch(() => {})
-
     const token = getStoredToken()
     if (!token) {
       setBooting(false)
@@ -279,6 +271,12 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         setUser(res.user)
         setAuthority(res.authority)
         setDemoMode(res.demo_mode)
+        if (res.demo_mode) {
+          api
+            .demoPersonas()
+            .then((cfg) => setPersonas(cfg.personas))
+            .catch(() => {})
+        }
       })
       .catch(() => setStoredToken(null))
       .finally(() => setBooting(false))
