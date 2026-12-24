@@ -1,3 +1,4 @@
+import hmac
 import threading
 import time
 from collections import defaultdict, deque
@@ -89,6 +90,12 @@ async def security_headers_and_rate_limit_middleware(request: Request, call_next
     # 1. Block API docs/schema discovery completely in production
     if settings.is_production and path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
         return JSONResponse(status_code=404, content={"detail": "Resource not found."})
+
+    # 1b. Enforce shared edge-origin secret when configured (blocks direct origin bypass & spoofed IP headers)
+    if settings.EDGE_ORIGIN_SECRET and path != "/api/health" and method != "OPTIONS":
+        provided_edge = request.headers.get("x-edge-secret") or ""
+        if not hmac.compare_digest(provided_edge, settings.EDGE_ORIGIN_SECRET):
+            return JSONResponse(status_code=403, content={"detail": "Request not authorized."})
 
     # 2. Rate limiting (skip health check & CORS preflight)
     if settings.RATE_LIMIT_ENABLED and path.startswith("/api/") and path != "/api/health" and method != "OPTIONS":

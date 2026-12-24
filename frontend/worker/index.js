@@ -79,6 +79,10 @@ export default {
       fwdHeaders.set('X-Forwarded-Proto', 'https');
       fwdHeaders.set('X-Forwarded-Host', url.host);
       fwdHeaders.delete('host');
+      fwdHeaders.delete('x-edge-secret');
+      if (env.EDGE_ORIGIN_SECRET) {
+        fwdHeaders.set('X-Edge-Secret', env.EDGE_ORIGIN_SECRET);
+      }
 
       const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
       try {

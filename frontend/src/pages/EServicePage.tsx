@@ -348,7 +348,7 @@ export const EServicePage: React.FC<Props> = ({
                           key={p.id}
                           href={p.url}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           style={{ display: 'block', borderRadius: 10, overflow: 'hidden', border: '1px solid var(--line)' }}
                         >
                           <img

@@ -27,7 +27,7 @@ export const UserManagementPage: React.FC<Props> = ({ lang, currentUser }) => {
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('Password123!')
+  const [password, setPassword] = useState('')
   const [role, setRole] = useState('')
   const [branchName, setBranchName] = useState('')
   const [maxLimit, setMaxLimit] = useState('')
@@ -84,7 +84,7 @@ export const UserManagementPage: React.FC<Props> = ({ lang, currentUser }) => {
       setUsername('')
       setFullName('')
       setEmail('')
-      setPassword('Password123!')
+      setPassword('')
       setBranchName('')
       setMaxLimit('')
       setShowCreate(false)
@@ -150,8 +150,8 @@ export const UserManagementPage: React.FC<Props> = ({ lang, currentUser }) => {
           ? `Weka nenosiri jipya kwa mtumiaji ${u.full_name} (angalau herufi 8).`
           : `Enter a new password for ${u.full_name} (minimum 8 characters).`,
       refCode: `@${u.username}`,
-      defaultValue: 'Password123!',
-      placeholder: lang === 'sw' ? 'Angalau herufi 8' : 'Minimum 8 characters',
+      defaultValue: '',
+      placeholder: lang === 'sw' ? 'Nenosiri imara (herufi 8+)' : 'Min. 8 chars (upper, lower, number/symbol)',
       minLength: 8,
       minLengthMessage: lang === 'sw' ? 'Nenosiri liwe na angalau herufi 8.' : 'Password must be at least 8 characters long.',
       confirmLabel: lang === 'sw' ? 'Badili Nenosiri' : 'Reset Password',

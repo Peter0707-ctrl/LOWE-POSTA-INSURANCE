@@ -36,10 +36,6 @@ export const LoginPage: React.FC<Props> = ({
       .then((res) => {
         setDemoMode(res.demo_mode)
         setPersonas(res.personas)
-        if (res.demo_mode) {
-          setUsername((prev) => prev || 'posta_officer')
-          setPassword((prev) => prev || 'Password123!')
-        }
       })
       .catch(() => {})
   }, [])

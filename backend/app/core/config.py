@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     ENABLE_DEMO_QUICK_LOGIN: bool = True
     # Optional strong bootstrap password for initial super_admin in production (never use weak defaults)
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    # Shared secret between edge proxy and origin API (blocks direct-to-origin bypass & IP spoofing)
+    EDGE_ORIGIN_SECRET: str = ""
 
     # Default POSTA API integration client credentials (configurable in production via .env)
     POSTA_DEMO_API_KEY: str = "lipcams_posta_sandbox_key_2026"
