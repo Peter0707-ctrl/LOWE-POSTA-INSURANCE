@@ -45,6 +45,7 @@ export const EServicePage: React.FC<Props> = ({
   // Track state
   const [trackInput, setTrackInput] = useState('')
   const [trackResult, setTrackResult] = useState<PublicTrackOut | null>(null)
+  const [trackNotFound, setTrackNotFound] = useState<string | null>(null)
   const [loadingTrack, setLoadingTrack] = useState(false)
 
   // Verify Policy state
@@ -146,10 +147,16 @@ export const EServicePage: React.FC<Props> = ({
     if (!trackInput.trim()) return
     setLoadingTrack(true)
     setTrackResult(null)
+    setTrackNotFound(null)
     try {
       const res = await api.publicTrackParcel(trackInput.trim())
       setTrackResult(res)
     } catch (err) {
+      setTrackNotFound(
+        isSw
+          ? 'Hakuna mzigo uliosajiliwa unaolingana na namba hiyo. Hakikisha namba ya POSTA Tracking, Insurance Ref, au Namba ya Cheti.'
+          : 'No registered insured parcel matched that reference. Please check the POSTA Tracking ID, Insurance Ref, or Policy Number.'
+      )
       notifyError(err, {
         title: isSw ? 'Mzigo Haujapatikana' : 'Tracking Not Found',
       })
@@ -534,16 +541,32 @@ export const EServicePage: React.FC<Props> = ({
               style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
             >
               <input
+                id="eservice-track-input"
+                name="tracking_id"
+                aria-label={isSw ? 'Namba ya Ufuatiliaji au Cheti' : 'Tracking ID or Policy Number'}
                 style={{ flex: 1, minWidth: 200 }}
                 value={trackInput}
-                onChange={(e) => setTrackInput(e.target.value)}
-                placeholder="e.g. TZP2026001045"
+                onChange={(e) => {
+                  setTrackInput(e.target.value)
+                  if (trackNotFound) setTrackNotFound(null)
+                }}
+                placeholder={
+                  isSw
+                    ? 'POSTA Tracking ID, Insurance Ref, au Namba ya Cheti'
+                    : 'Enter POSTA Tracking ID, Insurance Ref, or Policy No.'
+                }
                 required
               />
               <button className="btn btn-primary" type="submit" disabled={loadingTrack}>
                 <SearchIcon size={14} /> {loadingTrack ? '...' : isSw ? 'Angalia Hali' : 'Check Status'}
               </button>
             </form>
+
+            {trackNotFound && !trackResult && (
+              <div className="notice-warn" role="status" style={{ marginBottom: 12 }}>
+                {trackNotFound}
+              </div>
+            )}
 
             {trackResult && (
               <div>

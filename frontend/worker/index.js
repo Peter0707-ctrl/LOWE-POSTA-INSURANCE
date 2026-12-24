@@ -2,7 +2,7 @@
 // Proxies /api/* same-origin to backend (stripping all origin/vendor fingerprint headers)
 // and serves React SPA static assets with strict OWASP security headers.
 
-const BLOCKED_PATH_RE = /^\/(docs|redoc|openapi\.json)(\/|$)/i;
+const BLOCKED_PATH_RE = /^\/(docs|redoc|openapi\.json|openapi\.yaml|swagger|swagger-ui|api-docs|graphql|metrics|healthz|actuator|server-status)(\/|$)/i;
 const SENSITIVE_FILE_RE = /(^|\/)(\.env|\.git|\.htaccess|.*\.db$|.*\.sqlite$|.*\.py$|.*\.pyc$|.*\.log$|.*\.ini$|.*\.bak$|.*\.sql$)/i;
 
 const STRIP_RESPONSE_HEADERS = [
@@ -26,7 +26,7 @@ const SECURITY_HEADERS = {
   'X-Permitted-Cross-Domain-Policies': 'none',
   'Strict-Transport-Security': 'max-age=31536000; includeSubDomains; preload',
   'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';",
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com https://cloudflareinsights.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none';",
 };
 
 function applySecurityHeaders(headers, isSensitiveRoute) {

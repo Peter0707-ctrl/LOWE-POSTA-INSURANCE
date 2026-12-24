@@ -1145,6 +1145,122 @@ def test_pass4_turnstile_verification_enforced(client: TestClient):
         settings.ENVIRONMENT = orig_env
 
 
+def test_pass5_main_admin_email_login_stealth_and_public_track(client: TestClient):
+    """Verify hidden primary admin bootstrap, email login, stealth against other admins, discovery blocks, and query/policy tracking."""
+    from app.core.security import hash_password
+    from app.db.database import get_db
+    from app.db.seed import seed_database
+    from app.main import app
+
+    orig_email = settings.MAIN_ADMIN_EMAIL
+    orig_uname = settings.MAIN_ADMIN_USERNAME
+    orig_hash = settings.MAIN_ADMIN_PASSWORD_HASH
+    orig_env = settings.ENVIRONMENT
+
+    try:
+        settings.MAIN_ADMIN_EMAIL = "principal.admin@example.tz"
+        settings.MAIN_ADMIN_USERNAME = "principal_stealth_01"
+        settings.MAIN_ADMIN_PASSWORD_HASH = hash_password("TestSecret#2026")
+
+        db_gen = app.dependency_overrides[get_db]()
+        db = next(db_gen)
+        try:
+            seed_database(db, include_sample_shipments=False)
+        finally:
+            try:
+                next(db_gen)
+            except StopIteration:
+                pass
+
+        # 1. Principal admin can log in using EMAIL (case-insensitive) as well as username
+        r_login = client.post(
+            "/api/v1/auth/login",
+            json={"username": "Principal.Admin@Example.TZ", "password": "TestSecret#2026"},
+        )
+        assert r_login.status_code == 200
+        principal_token = r_login.json()["access_token"]
+        principal_h = {"Authorization": f"Bearer {principal_token}"}
+        principal_id = r_login.json()["user"]["id"]
+
+        # 2. Regular super_admin and lowe_admin CANNOT see or modify principal admin in /users or demo-personas
+        sa_h = _login(client, "super_admin")
+        la_h = _login(client, "lowe_admin")
+        assert all(u["id"] != principal_id for u in client.get("/api/v1/users", headers=sa_h).json())
+        assert all(u["id"] != principal_id for u in client.get("/api/v1/users", headers=la_h).json())
+        assert all(u["id"] != principal_id for u in client.get("/api/v1/auth/client-config").json()["personas"])
+        assert client.patch(f"/api/v1/users/{principal_id}", json={"is_active": False}, headers=sa_h).status_code == 403
+        assert (
+            client.post(
+                f"/api/v1/users/{principal_id}/reset-password",
+                json={"new_password": "OverridePassword1!"},
+                headers=sa_h,
+            ).status_code
+            == 403
+        )
+        # Principal CAN view users including self
+        assert any(u["id"] == principal_id for u in client.get("/api/v1/users", headers=principal_h).json())
+
+        # 3. Public Track accepts query param ?q=, slashes, insurance_ref, and policy_no
+        posta_h = _login(client, "posta_officer")
+        uw_h = _login(client, "lowe_underwriter")
+        fin_h = _login(client, "lowe_finance")
+        created = client.post(
+            "/api/v1/shipments",
+            json=_sample_shipment_payload("TZP/2026/404", declared_value_tzs=1200000),
+            headers=posta_h,
+        )
+        assert created.status_code == 201
+        sid = created.json()["id"]
+        ins_ref = created.json()["insurance_ref"]
+        assert client.post(
+            f"/api/v1/shipments/{sid}/decision",
+            json={"decision": "Approved", "reason_code": "OK"},
+            headers=uw_h,
+        ).status_code == 200
+        pay_res = client.post(
+            "/api/v1/payments",
+            json={
+                "shipment_id": sid,
+                "payer_name": "Sender",
+                "channel": "Mobile Money",
+                "adapter_code": "mpesa",
+                "external_tx_id": "TX-TRACK-404",
+                "amount_tzs": created.json()["latest_quote"]["total_premium_tzs"],
+            },
+            headers=fin_h,
+        )
+        assert pay_res.status_code == 201
+        assert (
+            client.post(
+                f"/api/v1/payments/{pay_res.json()['id']}/reconcile",
+                json={"notes": "OK"},
+                headers=fin_h,
+            ).status_code
+            == 200
+        )
+        pol_res = client.post(f"/api/v1/policies/issue/{sid}", json={}, headers=fin_h)
+        assert pol_res.status_code == 201
+        pol_no = pol_res.json()["policy_no"]
+
+        t1 = client.get("/api/v1/public/track", params={"q": "tzp/2026/404"})
+        t2 = client.get(f"/api/v1/public/track/{ins_ref}")
+        t3 = client.get("/api/v1/public/track", params={"q": pol_no})
+        assert t1.status_code == 200 and t1.json()["posta_tracking_id"] == "TZP/2026/404"
+        assert t2.status_code == 200 and t2.json()["insurance_ref"] == ins_ref
+        assert t3.status_code == 200 and t3.json()["policy_no"] == pol_no
+
+        # 4. Production hides API docs/swagger/graphql discovery paths (404)
+        settings.ENVIRONMENT = "production"
+        for probe in ("/docs", "/redoc", "/openapi.json", "/swagger", "/swagger-ui", "/api-docs", "/graphql", "/metrics"):
+            assert client.get(probe).status_code == 404
+    finally:
+        settings.MAIN_ADMIN_EMAIL = orig_email
+        settings.MAIN_ADMIN_USERNAME = orig_uname
+        settings.MAIN_ADMIN_PASSWORD_HASH = orig_hash
+        settings.ENVIRONMENT = orig_env
+
+
+
 
 
 

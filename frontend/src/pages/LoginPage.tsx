@@ -135,21 +135,36 @@ export const LoginPage: React.FC<Props> = ({
               onChange={(e) => setWebsiteHp(e.target.value)}
             />
             <div className="field" style={{ marginBottom: 12 }}>
-              <label>{t(lang, 'username')}</label>
-              <input value={username} onChange={(e) => setUsername(e.target.value)} required />
+              <label htmlFor="login-username">{t(lang, 'username')}</label>
+              <input
+                id="login-username"
+                name="username"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder={lang === 'sw' ? 'Jina la mtumiaji au barua pepe' : 'Username or email address'}
+                required
+              />
             </div>
             <div className="field" style={{ marginBottom: 12 }}>
-              <label>{t(lang, 'password')}</label>
+              <label htmlFor="login-password">{t(lang, 'password')}</label>
               <input
+                id="login-password"
+                name="password"
                 type="password"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required
               />
             </div>
             <div className="field" style={{ marginBottom: 12 }}>
-              <label>{t(lang, 'mfa_code')}</label>
+              <label htmlFor="login-mfa">{t(lang, 'mfa_code')}</label>
               <input
+                id="login-mfa"
+                name="mfa_code"
+                autoComplete="one-time-code"
+                inputMode="numeric"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
                 placeholder="Optional unless MFA enabled"

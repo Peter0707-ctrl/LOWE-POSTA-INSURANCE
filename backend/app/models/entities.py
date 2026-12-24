@@ -33,6 +33,7 @@ class User(Base):
     branch_name: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
     avatar_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_primary_admin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     # MFA (TOTP)
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

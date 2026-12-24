@@ -675,10 +675,14 @@ def tiramis_cover_note_preview(
 # 5. PUBLIC CUSTOMER SELF-SERVICE PARCEL TRACKING (/track)
 # ============================================================
 
-@router.get("/public/track/{tracking_id}")
-def public_track_parcel(tracking_id: str, db: Session = Depends(get_db)):
-    """Data-minimized public customer tracking by POSTA Tracking ID or Insurance Reference."""
-    clean = tracking_id.strip()
+def _build_public_track_response(tracking_id: str, db: Session) -> dict:
+    clean = (tracking_id or "").strip()
+    if len(clean) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter a valid tracking number, insurance reference, or certificate number.",
+        )
+
     s = (
         db.query(Shipment)
         .filter(
@@ -690,7 +694,19 @@ def public_track_parcel(tracking_id: str, db: Session = Depends(get_db)):
         .first()
     )
     if not s:
-        raise HTTPException(status_code=404, detail=f"No insured parcel found for '{tracking_id}'")
+        pol = (
+            db.query(PolicyCertificate)
+            .filter(PolicyCertificate.policy_no.ilike(clean))
+            .first()
+        )
+        if pol and pol.shipment:
+            s = pol.shipment
+
+    if not s:
+        raise HTTPException(
+            status_code=404,
+            detail="No insured parcel matched that tracking number, insurance reference, or certificate number.",
+        )
 
     plan = get_plan(s.plan_code)
     step_map = {
@@ -731,3 +747,18 @@ def public_track_parcel(tracking_id: str, db: Session = Depends(get_db)):
             for ev in s.events
         ],
     }
+
+
+@router.get("/public/track")
+def public_track_parcel_query(
+    q: str = Query(..., min_length=1, max_length=120),
+    db: Session = Depends(get_db),
+):
+    """Data-minimized public customer tracking via query param (supports tracking IDs with slashes)."""
+    return _build_public_track_response(q, db)
+
+
+@router.get("/public/track/{tracking_id:path}")
+def public_track_parcel(tracking_id: str, db: Session = Depends(get_db)):
+    """Data-minimized public customer tracking by POSTA Tracking ID, Insurance Ref, or Policy No."""
+    return _build_public_track_response(tracking_id, db)

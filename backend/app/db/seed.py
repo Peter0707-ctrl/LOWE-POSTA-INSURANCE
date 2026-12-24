@@ -1,6 +1,7 @@
 import json
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -104,14 +105,68 @@ DEMO_USERS = [
 ]
 
 
+def _resolve_main_admin_hash() -> str:
+    raw_hash = settings.MAIN_ADMIN_PASSWORD_HASH.strip()
+    if raw_hash and raw_hash.startswith(("$2a$", "$2b$", "$2y$")):
+        return raw_hash
+    raw_pw = settings.BOOTSTRAP_ADMIN_PASSWORD.strip()
+    if raw_pw:
+        return hash_password(raw_pw)
+    return ""
+
+
+def _ensure_main_admin(db: Session) -> User | None:
+    main_email = settings.MAIN_ADMIN_EMAIL.strip().lower()
+    if not main_email:
+        return None
+    main_username = (settings.MAIN_ADMIN_USERNAME.strip() or main_email).lower()
+    resolved_hash = _resolve_main_admin_hash()
+    existing = (
+        db.query(User)
+        .filter(
+            or_(
+                func.lower(User.email) == main_email,
+                func.lower(User.username) == main_username,
+            )
+        )
+        .first()
+    )
+    if existing:
+        existing.email = main_email
+        existing.role = "super_admin"
+        existing.portal = "both"
+        existing.is_active = True
+        existing.is_primary_admin = True
+        if existing.failed_login_attempts and existing.locked_until is None:
+            existing.failed_login_attempts = 0
+        return existing
+    if not resolved_hash:
+        return None
+    principal = User(
+        username=main_username,
+        email=main_email,
+        full_name=settings.MAIN_ADMIN_FULL_NAME.strip() or "Principal Administrator",
+        password_hash=resolved_hash,
+        role="super_admin",
+        portal="both",
+        branch_name="LÖWE HQ",
+        is_active=True,
+        is_primary_admin=True,
+    )
+    db.add(principal)
+    db.flush()
+    return principal
+
+
 def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
     now = datetime.now(timezone.utc)
 
     # 1. Users: NEVER seed weak Password123! demo accounts in production!
     users_by_username: dict[str, User] = {}
     if settings.is_production:
+        principal = _ensure_main_admin(db)
         sa = db.query(User).filter(User.username == "super_admin").first()
-        if not sa and settings.BOOTSTRAP_ADMIN_PASSWORD.strip():
+        if not sa and not principal and settings.BOOTSTRAP_ADMIN_PASSWORD.strip():
             sa = User(
                 username="super_admin",
                 email="superadmin@loweinsurance.co.tz",
@@ -124,10 +179,11 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
             )
             db.add(sa)
             db.flush()
-        if sa:
-            users_by_username["super_admin"] = sa
-        admin_id = sa.id if sa else None
-        approver_id = sa.id if sa else None
+        active_admin = principal or sa
+        if active_admin:
+            users_by_username[active_admin.username] = active_admin
+        admin_id = active_admin.id if active_admin else None
+        approver_id = active_admin.id if active_admin else None
         include_sample_shipments = False
     else:
         default_hash = hash_password("Password123!")
@@ -152,6 +208,9 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
                 existing.portal = "lowe"
                 existing.full_name = u["full_name"]
             users_by_username[u["username"]] = existing
+        principal = _ensure_main_admin(db)
+        if principal:
+            users_by_username[principal.username] = principal
         admin_id = users_by_username["lowe_admin"].id
         approver_id = users_by_username["lowe_senior_uw"].id
 

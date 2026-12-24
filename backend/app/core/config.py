@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     LOGIN_LOCKOUT_MINUTES: int = 15
     MAX_OTP_ATTEMPTS: int = 5
     RATE_LIMIT_ENABLED: bool = True
-    RATE_LIMIT_AUTH_PER_MIN: int = 20
+    RATE_LIMIT_AUTH_PER_MIN: int = 10
+    RATE_LIMIT_PUBLIC_LOOKUP_PER_MIN: int = 30
     RATE_LIMIT_API_PER_MIN: int = 180
     JWT_ALGORITHM: str = "HS256"
 
@@ -39,6 +40,11 @@ class Settings(BaseSettings):
     ENABLE_DEMO_QUICK_LOGIN: bool = True
     # Optional strong bootstrap password for initial super_admin in production (never use weak defaults)
     BOOTSTRAP_ADMIN_PASSWORD: str = ""
+    # Optional protected principal administrator provisioned solely via encrypted runtime env vars
+    MAIN_ADMIN_EMAIL: str = ""
+    MAIN_ADMIN_USERNAME: str = ""
+    MAIN_ADMIN_PASSWORD_HASH: str = ""
+    MAIN_ADMIN_FULL_NAME: str = "Principal Administrator"
     # Shared secret between edge proxy and origin API (blocks direct-to-origin bypass & IP spoofing)
     EDGE_ORIGIN_SECRET: str = ""
 

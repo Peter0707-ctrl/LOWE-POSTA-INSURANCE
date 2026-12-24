@@ -8,12 +8,14 @@ interface Props {
   lang: Lang
   initialTrackingId?: string
   onBack?: () => void
+  onOpenVerify?: () => void
 }
 
-export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '', onBack }) => {
+export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '', onBack, onOpenVerify }) => {
   const { notifySuccess, notifyError } = useNotify()
   const [trackingId, setTrackingId] = useState(initialTrackingId)
   const [result, setResult] = useState<PublicTrackOut | null>(null)
+  const [notFoundMsg, setNotFoundMsg] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const isSw = lang === 'sw'
 
@@ -22,6 +24,7 @@ export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '',
     if (!clean) return
     setLoading(true)
     setResult(null)
+    setNotFoundMsg(null)
     try {
       const data = await api.publicTrackParcel(clean)
       setResult(data)
@@ -32,6 +35,10 @@ export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '',
         { title: isSw ? 'Mzigo Umepatikana' : 'Parcel Located', refCode: data.posta_tracking_id }
       )
     } catch (err) {
+      const fallbackMsg = isSw
+        ? 'Hakuna mzigo uliosajiliwa unaolingana na namba hiyo. Hakikisha namba ya POSTA Tracking, Insurance Ref, au Namba ya Cheti kwenye risiti yako.'
+        : 'No registered insured parcel matched that reference. Please check the POSTA Tracking ID, Insurance Ref, or Policy Number on your receipt.'
+      setNotFoundMsg(fallbackMsg)
       notifyError(err, { title: isSw ? 'Mzigo Haujapatikana' : 'Tracking Not Found' })
     } finally {
       setLoading(false)
@@ -39,7 +46,10 @@ export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '',
   }
 
   useEffect(() => {
-    if (initialTrackingId) runSearch(initialTrackingId)
+    if (initialTrackingId) {
+      setTrackingId(initialTrackingId)
+      runSearch(initialTrackingId)
+    }
   }, [initialTrackingId])
 
   const steps = isSw
@@ -54,16 +64,23 @@ export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '',
             <PackageIcon size={20} />
             <h2>{isSw ? 'Fuatilia Mzigo & Hali ya Bima' : 'Track Insured Parcel & Transit Status'}</h2>
           </div>
-          {onBack && (
-            <button className="btn btn-outline btn-sm" onClick={onBack}>
-              {isSw ? 'Rudi' : 'Back'}
-            </button>
-          )}
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            {onOpenVerify && (
+              <button className="btn btn-secondary btn-sm" type="button" onClick={onOpenVerify}>
+                {isSw ? 'Hakiki Cheti' : 'Verify Policy'}
+              </button>
+            )}
+            {onBack && (
+              <button className="btn btn-outline btn-sm" type="button" onClick={onBack}>
+                {isSw ? 'Rudi' : 'Back'}
+              </button>
+            )}
+          </div>
         </div>
         <p className="muted" style={{ marginTop: 0 }}>
           {isSw
-            ? 'Ingiza namba yako ya ufuatiliaji ya POSTA kuona safari ya mzigo na hali ya cheti cha bima (bila kufichua taarifa binafsi).'
-            : 'Enter your POSTA tracking number to check live parcel transit progress and insurance cover status.'}
+            ? 'Ingiza namba yako ya ufuatiliaji ya POSTA, Insurance Ref, au namba ya cheti cha bima kuona safari ya mzigo na hali ya bima.'
+            : 'Enter your POSTA tracking number, insurance reference, or certificate number to check live parcel transit progress and insurance cover status.'}
         </p>
 
         <form
@@ -74,16 +91,32 @@ export const PublicTrackPage: React.FC<Props> = ({ lang, initialTrackingId = '',
           style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}
         >
           <input
+            id="public-track-input"
+            name="tracking_id"
+            aria-label={isSw ? 'Namba ya Ufuatiliaji au Cheti' : 'Tracking ID or Certificate Number'}
             style={{ flex: 1, minWidth: 220 }}
             value={trackingId}
-            onChange={(e) => setTrackingId(e.target.value)}
-            placeholder="e.g. TZP2026001045 or LOWE-POSTA-LPA-..."
+            onChange={(e) => {
+              setTrackingId(e.target.value)
+              if (notFoundMsg) setNotFoundMsg(null)
+            }}
+            placeholder={
+              isSw
+                ? 'Ingiza POSTA Tracking ID, Insurance Ref, au Namba ya Cheti'
+                : 'Enter POSTA Tracking ID, Insurance Ref, or Policy No.'
+            }
             required
           />
           <button className="btn btn-primary" type="submit" disabled={loading}>
             <SearchIcon /> {loading ? '...' : isSw ? 'Fuatilia' : 'Track Parcel'}
           </button>
         </form>
+
+        {notFoundMsg && !result && (
+          <div className="notice-warn" role="status" style={{ marginBottom: 12 }}>
+            {notFoundMsg}
+          </div>
+        )}
 
         {result && (
           <div>

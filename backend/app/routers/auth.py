@@ -7,6 +7,7 @@ from typing import Optional
 import pyotp
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.config import AVATARS_DIR, settings
@@ -86,12 +87,18 @@ def _create_session_and_token(db: Session, user: User, request: Request) -> str:
     )
 
 
+@router.get("/client-config")
 @router.get("/demo-personas")
 def list_demo_personas(db: Session = Depends(get_db)):
     site_key = settings.TURNSTILE_SITE_KEY.strip() or None
     if not settings.ENABLE_DEMO_QUICK_LOGIN:
         return {"demo_mode": False, "personas": [], "turnstile_site_key": site_key}
-    users = db.query(User).filter(User.is_active == True).order_by(User.id.asc()).all()  # noqa: E712
+    users = (
+        db.query(User)
+        .filter(User.is_active == True, User.is_primary_admin == False)  # noqa: E712
+        .order_by(User.id.asc())
+        .all()
+    )
     return {
         "demo_mode": True,
         "personas": [serialize_user(u).model_dump() for u in users],
@@ -123,7 +130,17 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         )
 
     now = datetime.now(timezone.utc)
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    ident_lower = payload.username.strip().lower()
+    user = (
+        db.query(User)
+        .filter(
+            or_(
+                func.lower(User.username) == ident_lower,
+                func.lower(User.email) == ident_lower,
+            )
+        )
+        .first()
+    )
 
     if user and user.locked_until and _as_utc(user.locked_until) > now:
         mins_left = max(1, int((_as_utc(user.locked_until) - now).total_seconds() // 60) + 1)
@@ -211,7 +228,7 @@ def demo_switch(payload: DemoSwitchRequest, request: Request, db: Session = Depe
     if not settings.ENABLE_DEMO_QUICK_LOGIN:
         raise HTTPException(status_code=403, detail="Demo quick-login is disabled in this environment")
     user = db.query(User).filter(User.username == payload.username.strip(), User.is_active == True).first()  # noqa: E712
-    if not user:
+    if not user or user.is_primary_admin:
         raise HTTPException(status_code=404, detail="Demo user not found")
 
     token = _create_session_and_token(db, user, request)

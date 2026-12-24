@@ -238,7 +238,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       const tok = path.replace(/^\/handover\//, '').trim()
       if (tok) setHandoverToken(tok)
     } else if (path.startsWith('/track')) {
-      const trk = path.replace(/^\/track\/?/, '').trim()
+      const trk = decodeURIComponent(path.replace(/^\/track\/?/, '')).trim()
       setPublicTrackParam(trk)
       setPublicTrackMode(true)
     } else if (path.startsWith('/e-service/') || path.startsWith('/claim-verify/')) {
@@ -377,6 +377,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     users: usersLabel,
     integrations: lang === 'sw' ? 'Integrations & SMS' : 'Integrations & SMS',
     audit: t(lang, 'tab_audit'),
+    track: lang === 'sw' ? 'Fuatilia Mzigo' : 'Track Parcel',
     verify: t(lang, 'verify_portal'),
     account: t(lang, 'account_settings'),
   }
@@ -496,10 +497,16 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
           <PublicTrackPage
             lang={lang}
             initialTrackingId={publicTrackParam}
+            onOpenVerify={() => {
+              setPublicTrackMode(false)
+              setPublicTrackParam('')
+              openGuestPage('verify', '/verify')
+            }}
             onBack={() => {
               window.history.replaceState({}, '', '/')
               setPublicTrackMode(false)
               setPublicTrackParam('')
+              if (!user) setGuestPage('landing')
             }}
           />
         </Suspense>
@@ -523,6 +530,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
             onOpenTerms={() => openGuestPage('terms', '/terms')}
             onOpenPrivacy={() => openGuestPage('privacy', '/privacy')}
             onTrackSubmit={(trk) => {
+              window.history.replaceState({}, '', `/track/${encodeURIComponent(trk)}`)
               setPublicTrackParam(trk)
               setPublicTrackMode(true)
             }}
@@ -617,7 +625,11 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               sessionNotice={sessionNotice}
               onAuthenticated={handleAuth}
               onOpenVerify={() => openGuestPage('verify', '/verify')}
-              onOpenTrack={() => setPublicTrackMode(true)}
+              onOpenTrack={() => {
+                window.history.replaceState({}, '', '/track')
+                setPublicTrackParam('')
+                setPublicTrackMode(true)
+              }}
               onBackHome={() => openGuestPage('landing', '/')}
             />
           )}
@@ -647,7 +659,16 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
             </a>
             <span>·</span>
             <span>
-              Powered by <strong>CREST</strong>
+              Powered by{' '}
+              <a
+                href="https://wa.me/255779304500"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Contact CREST (+255 779 304 500)"
+              >
+                <strong>CREST</strong>
+              </a>{' '}
+              (<a href="tel:+255779304500">+255 779 304 500</a>)
             </span>
           </span>
         </footer>
@@ -686,6 +707,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     allow('users') ||
     allow('integrations') ||
     allow('audit') ||
+    allow('track') ||
     allow('verify') ||
     allow('account')
 
@@ -900,6 +922,16 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
                   <span className="nav-label">{sectionTitles.audit}</span>
                 </button>
               )}
+              {allow('track') && (
+                <button
+                  className={`nav-item ${section === 'track' ? 'active' : ''}`}
+                  onClick={() => navigate('track')}
+                  title={sectionTitles.track}
+                >
+                  <PackageIcon />
+                  <span className="nav-label">{sectionTitles.track}</span>
+                </button>
+              )}
               {allow('verify') && (
                 <button
                   className={`nav-item ${section === 'verify' ? 'active' : ''}`}
@@ -1040,6 +1072,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
               )}
             {section === 'users' && user && <UserManagementPage lang={lang} currentUser={user} />}
             {section === 'integrations' && <IntegrationsPage lang={lang} />}
+            {section === 'track' && (
+              <PublicTrackPage lang={lang} onOpenVerify={() => navigate('verify')} />
+            )}
             {section === 'verify' && <VerifyPolicyPage lang={lang} initialPolicyNo={verifyPolicyParam} />}
             {section === 'account' && user && (
               <AccountSettingsPage
@@ -1068,7 +1103,16 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
             </a>
             <span>·</span>
             <span>
-              Powered by <strong>CREST</strong>
+              Powered by{' '}
+              <a
+                href="https://wa.me/255779304500"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Contact CREST (+255 779 304 500)"
+              >
+                <strong>CREST</strong>
+              </a>{' '}
+              (<a href="tel:+255779304500">+255 779 304 500</a>)
             </span>
           </span>
         </footer>

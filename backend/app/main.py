@@ -20,12 +20,19 @@ from app.db.seed import seed_database
 from app.routers import admin_reports, auth, claims, handover, integrations, payments_policies, shipments, users
 
 
-from sqlalchemy import text
+from sqlalchemy import inspect as sa_inspect, text
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Base.metadata.create_all(bind=engine)
+    # Cross-database additive column guard (SQLite + PostgreSQL)
+    insp = sa_inspect(engine)
+    if insp.has_table("users"):
+        u_cols = {c["name"] for c in insp.get_columns("users")}
+        if "is_primary_admin" not in u_cols:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE users ADD COLUMN is_primary_admin BOOLEAN NOT NULL DEFAULT FALSE"))
     # Safe additive column migration for existing local SQLite databases
     if settings.DATABASE_URL.startswith("sqlite"):
         with engine.begin() as conn:

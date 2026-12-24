@@ -479,17 +479,28 @@ export const LandingPage: React.FC<Props> = ({
           <div className="dock-divider" aria-hidden="true" />
 
           <input
+            id="hero-dock-query"
+            name="query"
+            aria-label={
+              dockTab === 'track'
+                ? isSw
+                  ? 'Namba ya Ufuatiliaji au Cheti'
+                  : 'Tracking Number, Insurance Ref, or Policy Number'
+                : isSw
+                ? 'Namba ya Cheti cha Bima'
+                : 'Policy Certificate Number'
+            }
             className="dock-slim-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={
               dockTab === 'track'
                 ? isSw
-                  ? 'Tracking Number au Insurance Ref (mf. TZP2026001045)'
-                  : 'Enter Tracking Number or Insurance Ref (e.g. TZP2026001045)'
+                  ? 'Ingiza Tracking Number, Insurance Ref, au Namba ya Cheti'
+                  : 'Enter POSTA Tracking ID, Insurance Ref, or Policy No.'
                 : isSw
-                ? 'Ingiza Namba ya Cheti (mfano: LIP-2026-000001)'
-                : 'Enter Policy Certificate Number (e.g. LIP-2026-000001)'
+                ? 'Ingiza Namba ya Cheti cha Bima (mf. LIP-2026-...)'
+                : 'Enter Policy Certificate Number (e.g. LIP-2026-...)'
             }
             required
           />
@@ -718,7 +729,23 @@ export const LandingPage: React.FC<Props> = ({
               </button>
               <span className="aisle-dot">·</span>
               <span className="aisle-powered-text">
-                Powered by <strong>Crest</strong>
+                Powered by{' '}
+                <a
+                  href="https://wa.me/255779304500"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Contact CREST (+255 779 304 500)"
+                  style={{ color: '#FFFFFF', textDecoration: 'underline', textUnderlineOffset: '2px' }}
+                >
+                  <strong>Crest</strong>
+                </a>{' '}
+                ·{' '}
+                <a
+                  href="tel:+255779304500"
+                  style={{ color: '#C2D8E8', textDecoration: 'none' }}
+                >
+                  +255 779 304 500
+                </a>
               </span>
             </div>
           </div>

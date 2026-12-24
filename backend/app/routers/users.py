@@ -176,6 +176,13 @@ def _serialize_managed(u: User) -> ManagedUserOut:
 
 
 def _assert_can_manage_target(actor: ActorContext, target: User) -> None:
+    if target.is_primary_admin and (
+        not actor.user or not actor.user.is_primary_admin or actor.user.id != target.id
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Protected administrator account cannot be viewed or modified by other users.",
+        )
     allowed = _allowed_roles_for_admin(actor.role)
     if target.role not in allowed:
         raise HTTPException(
@@ -204,6 +211,8 @@ def list_managed_users(
     db: Session = Depends(get_db),
 ):
     q = db.query(User)
+    if not (actor.user and actor.user.is_primary_admin):
+        q = q.filter(User.is_primary_admin == False)  # noqa: E712
     if actor.role == "posta_admin":
         q = q.filter(User.role.in_(POSTA_ROLES))
     elif actor.role == "lowe_admin":
@@ -231,9 +240,15 @@ def create_managed_user(
 
     uname = payload.username.strip().lower()
     email = payload.email.strip().lower()
-    if db.query(User).filter(User.username == uname).first():
+    existing_uname = db.query(User).filter(User.username == uname).first()
+    if existing_uname:
+        if existing_uname.is_primary_admin:
+            raise HTTPException(status_code=409, detail="An account with those details cannot be created.")
         raise HTTPException(status_code=409, detail=f"Username '{uname}' already exists")
-    if db.query(User).filter(User.email == email).first():
+    existing_email = db.query(User).filter(User.email == email).first()
+    if existing_email:
+        if existing_email.is_primary_admin:
+            raise HTTPException(status_code=409, detail="An account with those details cannot be created.")
         raise HTTPException(status_code=409, detail=f"Email '{email}' is already registered")
 
     validate_password_strength(payload.password)
@@ -295,6 +310,11 @@ def update_managed_user(
     }
 
     if payload.role is not None:
+        if target.is_primary_admin and payload.role != "super_admin":
+            raise HTTPException(
+                status_code=400,
+                detail="Principal administrator role cannot be downgraded.",
+            )
         allowed = _allowed_roles_for_admin(actor.role)
         if payload.role not in allowed:
             raise HTTPException(

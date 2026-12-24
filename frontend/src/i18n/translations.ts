@@ -100,7 +100,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     // Login
     login_title: 'Sign in to LÖWE',
     login_sub: 'Role-based access for POSTA Branches and LÖWE Underwriting Teams',
-    username: 'Username',
+    username: 'Username or Email',
     password: 'Password',
     mfa_code: 'MFA 6-Digit Code (if enabled)',
     demo_personas_title: 'Instant Demo Role Access (Pitch Mode)',
@@ -229,7 +229,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     // Login
     login_title: 'Ingia kwenye LÖWE',
     login_sub: 'Ufikiaji wa majukumu kwa matawi ya POSTA na timu ya LÖWE Underwriting',
-    username: 'Jina la Mtumiaji',
+    username: 'Jina la Mtumiaji au Barua Pepe',
     password: 'Nenosiri',
     mfa_code: 'Msimbo wa MFA (tarakimu 6, kama umewashwa)',
     demo_personas_title: 'Ufikiaji wa Haraka wa Majukumu (Pitch Mode)',

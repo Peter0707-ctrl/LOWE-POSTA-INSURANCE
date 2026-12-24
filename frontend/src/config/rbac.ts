@@ -9,6 +9,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'policies',
     'claims',
     'sms_log',
+    'track',
     'verify',
     'account',
   ],
@@ -26,6 +27,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'users',
     'integrations',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -38,6 +40,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'payments',
     'claims',
     'sms_log',
+    'track',
     'verify',
     'account',
   ],
@@ -48,6 +51,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'policies',
     'payments',
     'admin',
+    'track',
     'verify',
     'account',
   ],
@@ -62,6 +66,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'analytics',
     'admin',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -73,6 +78,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'analytics',
     'admin',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -82,6 +88,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'evidence',
     'policies',
     'sms_log',
+    'track',
     'verify',
     'account',
   ],
@@ -91,6 +98,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'policies',
     'settlement',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -109,6 +117,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'users',
     'integrations',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -129,6 +138,7 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'users',
     'integrations',
     'audit',
+    'track',
     'verify',
     'account',
   ],
@@ -149,14 +159,15 @@ export const ROLE_SECTIONS: Record<string, NavSection[]> = {
     'users',
     'integrations',
     'audit',
+    'track',
     'verify',
     'account',
   ],
 }
 
 export function getAllowedSections(role?: string | null): NavSection[] {
-  if (!role) return ['dashboard', 'verify', 'account']
-  return ROLE_SECTIONS[role] || ['dashboard', 'verify', 'account']
+  if (!role) return ['dashboard', 'track', 'verify', 'account']
+  return ROLE_SECTIONS[role] || ['dashboard', 'track', 'verify', 'account']
 }
 
 export function canAccessSection(role: string | undefined | null, section: NavSection): boolean {

@@ -519,13 +519,7 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
     lower.includes('unexpected service response') ||
     lower.includes('/api/') ||
     lower.includes('cors') ||
-    lower.includes('401') ||
-    lower.includes('403') ||
-    lower.includes('404') ||
-    lower.includes('422') ||
-    lower.includes('500') ||
-    lower.includes('502') ||
-    lower.includes('503')
+    /\b(status|http|error|failed)\b[^a-z0-9]*(401|403|404|422|500|502|503)\b/i.test(raw)
 
   if (looksRawTechnical) {
     return {
@@ -704,7 +698,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   demoPersonas: () =>
     request<{ demo_mode: boolean; personas: UserSummary[]; turnstile_site_key?: string | null }>(
-      '/api/v1/auth/demo-personas'
+      '/api/v1/auth/client-config'
     ),
   login: (
     username: string,
@@ -1099,7 +1093,7 @@ export const api = {
 
   // Public Self-Service Track
   publicTrackParcel: (trackingId: string) =>
-    request<PublicTrackOut>(`/api/v1/public/track/${encodeURIComponent(trackingId)}`),
+    request<PublicTrackOut>(`/api/v1/public/track?q=${encodeURIComponent(trackingId.trim())}`),
 
   // User & Role Management (POSTA Admin, LÖWE Admin, Super Admin)
   listManagedUsers: (portal?: string) =>

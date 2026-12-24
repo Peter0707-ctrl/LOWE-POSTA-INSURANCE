@@ -32,6 +32,7 @@ export type NavSection =
   | 'users'
   | 'integrations'
   | 'audit'
+  | 'track'
   | 'verify'
   | 'account'
 
@@ -314,9 +315,11 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
               <form onSubmit={handleTrack}>
                 <div className="field">
                   <input
+                    id="dashboard-quick-track"
+                    name="quick_track"
                     value={trackInput}
                     onChange={(e) => setTrackInput(e.target.value)}
-                    placeholder="e.g. TZP2026001045"
+                    placeholder={lang === 'sw' ? 'Tracking ID au Insurance Ref' : 'Tracking ID or Insurance Ref'}
                   />
                 </div>
                 <div className="actions">
@@ -634,9 +637,11 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
                 <div className="field">
                   <label>POSTA Tracking or Reference</label>
                   <input
+                    id="dashboard-quick-track"
+                    name="quick_track"
                     value={trackInput}
                     onChange={(e) => setTrackInput(e.target.value)}
-                    placeholder="e.g. TZP2026001045"
+                    placeholder={lang === 'sw' ? 'Tracking ID au Insurance Ref' : 'Tracking ID or Insurance Ref'}
                   />
                 </div>
                 <div className="actions">

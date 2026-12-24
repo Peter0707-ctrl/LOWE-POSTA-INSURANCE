@@ -71,6 +71,26 @@ def get_client_ip(request: Request) -> str:
 _get_client_ip = get_client_ip
 
 
+_DISCOVERY_EXACT_PATHS = {
+    "/docs",
+    "/redoc",
+    "/openapi.json",
+    "/openapi.yaml",
+    "/swagger",
+    "/swagger-ui",
+    "/swagger-ui.html",
+    "/api-docs",
+    "/graphql",
+    "/metrics",
+    "/healthz",
+    "/actuator",
+    "/server-status",
+    "/.well-known/openapi.json",
+    "/api/v1/openapi.json",
+    "/docs/oauth2-redirect",
+}
+
+
 def _is_strict_endpoint(path: str, method: str) -> bool:
     if path.startswith("/api/v1/auth/login"):
         return True
@@ -78,9 +98,13 @@ def _is_strict_endpoint(path: str, method: str) -> bool:
         return True
     if path.startswith("/api/v1/e-service/"):
         return True
-    if path.startswith("/api/v1/public/track/"):
-        return True
     if path.startswith("/api/v1/payments/azampay/callback"):
+        return True
+    return False
+
+
+def _is_public_lookup_endpoint(path: str, method: str) -> bool:
+    if path.startswith("/api/v1/public/track"):
         return True
     if path.startswith("/api/v1/policies/") and method == "GET" and not path.endswith("/pdf") and not path.endswith("/detail"):
         return True
@@ -92,8 +116,13 @@ async def security_headers_and_rate_limit_middleware(request: Request, call_next
     method = request.method
     client_ip = _get_client_ip(request)
 
-    # 1. Block API docs/schema discovery completely in production
-    if settings.is_production and path in ("/docs", "/redoc", "/openapi.json", "/docs/oauth2-redirect"):
+    # 1. Block API docs/schema/framework discovery completely in production
+    path_lower = path.lower().rstrip("/") or "/"
+    if settings.is_production and (
+        path in _DISCOVERY_EXACT_PATHS
+        or path_lower in _DISCOVERY_EXACT_PATHS
+        or path_lower.startswith(("/swagger", "/api-docs", "/actuator"))
+    ):
         return JSONResponse(status_code=404, content={"detail": "Resource not found."})
 
     # 1b. Enforce shared edge-origin secret when configured (blocks direct origin bypass & spoofed IP headers)
@@ -108,6 +137,9 @@ async def security_headers_and_rate_limit_middleware(request: Request, call_next
             bucket_name = path.split("/")[3] if len(path.split("/")) > 3 else path
             bucket = f"strict:{client_ip}:{bucket_name}"
             allowed, retry_after = rate_limiter.check(bucket, settings.RATE_LIMIT_AUTH_PER_MIN, 60)
+        elif _is_public_lookup_endpoint(path, method):
+            bucket = f"lookup:{client_ip}"
+            allowed, retry_after = rate_limiter.check(bucket, settings.RATE_LIMIT_PUBLIC_LOOKUP_PER_MIN, 60)
         else:
             bucket = f"api:{client_ip}"
             allowed, retry_after = rate_limiter.check(bucket, settings.RATE_LIMIT_API_PER_MIN, 60)
