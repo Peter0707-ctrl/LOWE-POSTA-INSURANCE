@@ -107,30 +107,53 @@ DEMO_USERS = [
 def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
     now = datetime.now(timezone.utc)
 
-    # 1. Users (all demo passwords: "Password123!")
+    # 1. Users: NEVER seed weak Password123! demo accounts in production!
     users_by_username: dict[str, User] = {}
-    default_hash = hash_password("Password123!")
-    for u in DEMO_USERS:
-        existing = db.query(User).filter(User.username == u["username"]).first()
-        if not existing:
-            existing = User(
-                username=u["username"],
-                email=u["email"],
-                full_name=u["full_name"],
-                password_hash=default_hash,
-                role=u["role"],
-                portal=u["portal"],
-                branch_name=u["branch_name"],
+    if settings.is_production:
+        sa = db.query(User).filter(User.username == "super_admin").first()
+        if not sa and settings.BOOTSTRAP_ADMIN_PASSWORD.strip():
+            sa = User(
+                username="super_admin",
+                email="superadmin@loweinsurance.co.tz",
+                full_name="System Super Admin",
+                password_hash=hash_password(settings.BOOTSTRAP_ADMIN_PASSWORD.strip()),
+                role="super_admin",
+                portal="both",
+                branch_name="LÖWE HQ",
                 is_active=True,
             )
-            db.add(existing)
+            db.add(sa)
             db.flush()
-        elif u["username"] == "lowe_admin" and existing.role == "sys_admin":
-            # Upgrade previously seeded lowe_admin to scoped lowe_admin role
-            existing.role = "lowe_admin"
-            existing.portal = "lowe"
-            existing.full_name = u["full_name"]
-        users_by_username[u["username"]] = existing
+        if sa:
+            users_by_username["super_admin"] = sa
+        admin_id = sa.id if sa else None
+        approver_id = sa.id if sa else None
+        include_sample_shipments = False
+    else:
+        default_hash = hash_password("Password123!")
+        for u in DEMO_USERS:
+            existing = db.query(User).filter(User.username == u["username"]).first()
+            if not existing:
+                existing = User(
+                    username=u["username"],
+                    email=u["email"],
+                    full_name=u["full_name"],
+                    password_hash=default_hash,
+                    role=u["role"],
+                    portal=u["portal"],
+                    branch_name=u["branch_name"],
+                    is_active=True,
+                )
+                db.add(existing)
+                db.flush()
+            elif u["username"] == "lowe_admin" and existing.role == "sys_admin":
+                # Upgrade previously seeded lowe_admin to scoped lowe_admin role
+                existing.role = "lowe_admin"
+                existing.portal = "lowe"
+                existing.full_name = u["full_name"]
+            users_by_username[u["username"]] = existing
+        admin_id = users_by_username["lowe_admin"].id
+        approver_id = users_by_username["lowe_senior_uw"].id
 
     # 2. POSTA API Client
     api_client = db.query(ApiClient).filter(ApiClient.client_name == "POSTA-ICT-SANDBOX").first()
@@ -178,8 +201,8 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
             fragile_electronics_loading=0.010,
             high_value_threshold_tzs=10000000.0,
             rules_json=json.dumps(default_rules),
-            created_by_id=users_by_username["lowe_admin"].id,
-            approved_by_id=users_by_username["lowe_senior_uw"].id,
+            created_by_id=admin_id,
+            approved_by_id=approver_id,
             activated_at=now,
         )
         db.add(tariff)
@@ -202,8 +225,8 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
                 can_approve_risk_e=False,
                 status="Active",
                 effective_from=now,
-                created_by_id=users_by_username["lowe_admin"].id,
-                approved_by_id=users_by_username["lowe_senior_uw"].id,
+                created_by_id=admin_id,
+                approved_by_id=approver_id,
             ),
             AuthorityRule(
                 version_code="DUA-2026-V1",
@@ -215,8 +238,8 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
                 can_approve_risk_e=True,
                 status="Active",
                 effective_from=now,
-                created_by_id=users_by_username["lowe_admin"].id,
-                approved_by_id=users_by_username["lowe_admin"].id,
+                created_by_id=admin_id,
+                approved_by_id=admin_id,
             ),
         ]
         db.add_all(rules)

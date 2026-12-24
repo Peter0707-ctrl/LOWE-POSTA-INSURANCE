@@ -12,5 +12,6 @@ reportlab==4.2.5
 qrcode[pil]==8.0
 a2wsgi==1.10.8
 pymysql==1.1.1
+psycopg2-binary==2.9.10
 pytest==8.3.4
 httpx==0.28.1

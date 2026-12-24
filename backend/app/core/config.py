@@ -32,6 +32,8 @@ class Settings(BaseSettings):
 
     # Toggle demo quick-role switcher for POSTA/LÖWE presentations (set False in production)
     ENABLE_DEMO_QUICK_LOGIN: bool = True
+    # Optional strong bootstrap password for initial super_admin in production (never use weak defaults)
+    BOOTSTRAP_ADMIN_PASSWORD: str = ""
 
     # Default POSTA API integration client credentials (configurable in production via .env)
     POSTA_DEMO_API_KEY: str = "lipcams_posta_sandbox_key_2026"
