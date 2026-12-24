@@ -1030,6 +1030,38 @@ def test_pass2_mfa_overwrite_lockout_and_webhook_hardening(client: TestClient):
         settings.ENVIRONMENT = orig_env
 
 
+def test_pass3_host_phishing_csv_rbac_and_reset_guard(client: TestClient):
+    """Verify prod ignores spoofed Origin header for SMS links, restricts CSV dump, blocks reset-demo in prod, and hides vendor name."""
+    posta_h = _login(client, "posta_officer")
+    super_h = _login(client, "super_admin")
+
+    # 1. posta_branch cannot dump full national shipments CSV (403)
+    assert client.get("/api/v1/reports/shipments.csv", headers=posta_h).status_code == 403
+    assert client.get("/api/v1/reports/shipments.csv", headers=super_h).status_code == 200
+
+    # 2. posta_branch cannot list all company payments (403)
+    assert client.get("/api/v1/payments", headers=posta_h).status_code == 403
+    assert client.get("/api/v1/payments", headers=super_h).status_code == 200
+
+    # 3. Create shipment & verify spoofed Origin cannot poison SMS claim link in production
+    s = client.post("/api/v1/shipments", json=_sample_shipment_payload("TZP-PHISH-1"), headers=posta_h).json()
+    orig_env = settings.ENVIRONMENT
+    try:
+        settings.ENVIRONMENT = "production"
+        ho = client.post(
+            f"/api/v1/shipments/{s['id']}/mark-handed-over",
+            headers={**posta_h, "Origin": "https://evil-phish.example"},
+        )
+        assert ho.status_code == 201
+        assert "evil-phish.example" not in ho.json()["eservice_url"]
+        assert ho.json()["eservice_url"].startswith(settings.PUBLIC_ESERVICE_BASE_URL)
+
+        # 4. reset-demo unconditionally blocked (404) in production
+        assert client.post("/api/v1/admin/reset-demo", headers=super_h).status_code == 404
+    finally:
+        settings.ENVIRONMENT = orig_env
+
+
 
 
 

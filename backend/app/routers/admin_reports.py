@@ -293,7 +293,17 @@ def management_summary(_actor: ActorContext = Depends(get_current_actor), db: Se
 
 @router.get("/reports/shipments.csv")
 def export_shipments_csv(
-    _actor: ActorContext = Depends(get_current_actor),
+    _actor: ActorContext = Depends(
+        require_user_roles(
+            "posta_admin",
+            "lowe_admin",
+            "super_admin",
+            "sys_admin",
+            "finance",
+            "senior_underwriter",
+            "auditor",
+        )
+    ),
     db: Session = Depends(get_db),
 ):
     shipments = db.query(Shipment).order_by(Shipment.id.desc()).all()
@@ -354,7 +364,7 @@ def export_shipments_csv(
     return Response(
         content=buf.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="lipcams-shipment-register.csv"'},
+        headers={"Content-Disposition": 'attachment; filename="lowe-shipment-register.csv"'},
     )
 
 
@@ -364,6 +374,8 @@ def reset_demo_data(
     db: Session = Depends(get_db),
 ):
     """Pitch-mode helper: reset transactional demo data back to the clean 3 sample shipments."""
+    if settings.is_production:
+        raise HTTPException(status_code=404, detail="Resource not found.")
     if not settings.ENABLE_DEMO_QUICK_LOGIN:
         raise HTTPException(status_code=403, detail="Reset demo data is disabled outside demo/pitch mode.")
 

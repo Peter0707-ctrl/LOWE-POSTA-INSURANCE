@@ -69,7 +69,7 @@ _get_client_ip = get_client_ip
 def _is_strict_endpoint(path: str, method: str) -> bool:
     if path.startswith("/api/v1/auth/login"):
         return True
-    if path.startswith("/api/v1/handover/") and method == "POST":
+    if path.startswith("/api/v1/handover/"):
         return True
     if path.startswith("/api/v1/e-service/"):
         return True

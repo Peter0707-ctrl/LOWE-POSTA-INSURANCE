@@ -76,7 +76,7 @@ def initiate_azampay_payment(
         payment_ref=pay_ref,
         shipment_id=shipment.id,
         payer_name=payload.payer_name.strip(),
-        channel=f"AzamPay ({payload.provider})",
+        channel=f"Mobile Money ({payload.provider})",
         adapter_code="azampay",
         external_tx_id=pay_ref,
         amount_tzs=amount_tzs,
@@ -163,7 +163,19 @@ async def azampay_webhook_callback(
 
 @router.get("/payments", response_model=List[PaymentOut])
 def list_payments(
-    _actor: ActorContext = Depends(get_current_actor),
+    _actor: ActorContext = Depends(
+        require_user_roles(
+            "finance",
+            "posta_admin",
+            "lowe_ops",
+            "underwriter",
+            "senior_underwriter",
+            "auditor",
+            "lowe_admin",
+            "super_admin",
+            "sys_admin",
+        )
+    ),
     db: Session = Depends(get_db),
 ):
     rows = db.query(Payment).order_by(Payment.id.desc()).limit(250).all()

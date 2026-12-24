@@ -206,7 +206,11 @@ def update_transit_status(
 
 
 def _resolve_eservice_base(request: Request) -> str:
-    """Resolve customer-reachable e-Service verification/claim link base URL."""
+    """Resolve customer-reachable e-Service verification/claim link base URL.
+    In production, NEVER trust client-controlled Origin/Referer/X-Forwarded-Host (prevents SMS phishing poisoning).
+    """
+    if settings.is_production:
+        return settings.PUBLIC_ESERVICE_BASE_URL
     from urllib.parse import urlparse
 
     for hdr in ("origin", "referer"):
@@ -443,7 +447,11 @@ def generate_delivery_handover(
 
 
 def _resolve_handover_base(request: Request) -> str:
-    """Resolve phone-reachable handover base URL from request Origin/Referer/X-Forwarded-Host."""
+    """Resolve phone-reachable handover base URL.
+    In production, NEVER trust client-controlled Origin/Referer/X-Forwarded-Host (prevents QR phishing poisoning).
+    """
+    if settings.is_production:
+        return settings.PUBLIC_HANDOVER_BASE_URL
     from urllib.parse import urlparse
 
     for hdr in ("origin", "referer"):
@@ -592,7 +600,7 @@ def download_parcel_sticker_label(
 
     c.setFillColor(muted)
     c.setFont("Helvetica", 6)
-    c.drawCentredString(w / 2, 7.5 * mm, "LIPCAMS  |  Attach visibly on outer parcel / cargo packaging")
+    c.drawCentredString(w / 2, 7.5 * mm, "LÖWE  |  Attach visibly on outer parcel / cargo packaging")
 
     c.showPage()
     c.save()
