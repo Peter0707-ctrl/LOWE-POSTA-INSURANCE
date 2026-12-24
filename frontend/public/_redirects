@@ -1,9 +1,0 @@
-# Block API docs & sensitive files at edge
-/docs /404.html 404
-/docs/* /404.html 404
-/redoc /404.html 404
-/redoc/* /404.html 404
-/openapi.json /404.html 404
-
-# SPA fallback for client routes
-/* /index.html 200
