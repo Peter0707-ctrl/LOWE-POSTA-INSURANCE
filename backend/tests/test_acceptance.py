@@ -1062,6 +1062,90 @@ def test_pass3_host_phishing_csv_rbac_and_reset_guard(client: TestClient):
         settings.ENVIRONMENT = orig_env
 
 
+def test_pass4_turnstile_verification_enforced(client: TestClient):
+    """Verify login enforces Turnstile token verification (action, hostname, fail-closed in prod)."""
+    from unittest.mock import MagicMock, patch
+
+    orig_secret = settings.TURNSTILE_SECRET
+    orig_sitekey = settings.TURNSTILE_SITE_KEY
+    orig_hosts = settings.TURNSTILE_HOSTNAMES
+    orig_env = settings.ENVIRONMENT
+
+    try:
+        settings.TURNSTILE_SECRET = "1x0000000000000000000000000000000AA"
+        settings.TURNSTILE_SITE_KEY = "0x4AAAAAAHAW-Wdrf-A0ZJTW"
+        settings.TURNSTILE_HOSTNAMES = "loweinsurance.co.tz,www.loweinsurance.co.tz"
+
+        # 1. demo-personas exposes configured site key without secret
+        meta = client.get("/api/v1/auth/demo-personas")
+        assert meta.status_code == 200
+        assert meta.json()["turnstile_site_key"] == "0x4AAAAAAHAW-Wdrf-A0ZJTW"
+
+        # 2. Missing turnstile_token rejected with 403
+        r_missing = client.post(
+            "/api/v1/auth/login",
+            json={"username": "posta_officer", "password": "Password123!"},
+        )
+        assert r_missing.status_code == 403
+
+        # 3. Valid token (mocked Cloudflare siteverify) with wrong action/hostname rejected (403)
+        def _mock_client(payload: dict, status_code: int = 200):
+            resp = MagicMock()
+            resp.status_code = status_code
+            resp.json.return_value = payload
+            inst = MagicMock()
+            inst.post.return_value = resp
+            cm = MagicMock()
+            cm.__enter__.return_value = inst
+            cm.__exit__.return_value = False
+            return cm
+
+        with patch("app.core.turnstile.httpx.Client", return_value=_mock_client({"success": False, "error-codes": ["invalid-input-response"]})):
+            r_bad = client.post(
+                "/api/v1/auth/login",
+                json={"username": "posta_officer", "password": "Password123!", "turnstile_token": "bad-token"},
+            )
+            assert r_bad.status_code == 403
+
+        with patch("app.core.turnstile.httpx.Client", return_value=_mock_client({"success": True, "action": "other", "hostname": "loweinsurance.co.tz"})):
+            r_wrong_action = client.post(
+                "/api/v1/auth/login",
+                json={"username": "posta_officer", "password": "Password123!", "turnstile_token": "tok-action"},
+            )
+            assert r_wrong_action.status_code == 403
+
+        with patch("app.core.turnstile.httpx.Client", return_value=_mock_client({"success": True, "action": "login", "hostname": "evil.example"})):
+            r_wrong_host = client.post(
+                "/api/v1/auth/login",
+                json={"username": "posta_officer", "password": "Password123!", "turnstile_token": "tok-host"},
+            )
+            assert r_wrong_host.status_code == 403
+
+        # 4. Matching success + action="login" + allowlisted hostname allows credential login
+        with patch("app.core.turnstile.httpx.Client", return_value=_mock_client({"success": True, "action": "login", "hostname": "loweinsurance.co.tz"})):
+            r_ok = client.post(
+                "/api/v1/auth/login",
+                json={"username": "posta_officer", "password": "Password123!", "turnstile_token": "tok-valid"},
+            )
+            assert r_ok.status_code == 200
+            assert r_ok.json()["access_token"]
+
+        # 5. Production fails closed when TURNSTILE_SITE_KEY is configured without TURNSTILE_SECRET
+        settings.ENVIRONMENT = "production"
+        settings.TURNSTILE_SECRET = ""
+        r_fail_closed = client.post(
+            "/api/v1/auth/login",
+            json={"username": "posta_officer", "password": "Password123!", "turnstile_token": "tok-valid"},
+        )
+        assert r_fail_closed.status_code == 403
+    finally:
+        settings.TURNSTILE_SECRET = orig_secret
+        settings.TURNSTILE_SITE_KEY = orig_sitekey
+        settings.TURNSTILE_HOSTNAMES = orig_hosts
+        settings.ENVIRONMENT = orig_env
+
+
+
 
 
 

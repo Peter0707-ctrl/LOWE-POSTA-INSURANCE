@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     RATE_LIMIT_API_PER_MIN: int = 180
     JWT_ALGORITHM: str = "HS256"
 
+    # Anti-bot Cloudflare Turnstile verification (leave empty in local tests unless configured)
+    TURNSTILE_SECRET: str = ""
+    TURNSTILE_SITE_KEY: str = ""
+    TURNSTILE_HOSTNAMES: str = "loweinsurance.co.tz,www.loweinsurance.co.tz"
+
     # Toggle demo quick-role switcher for POSTA/LÖWE presentations (set False in production)
     ENABLE_DEMO_QUICK_LOGIN: bool = True
     # Optional strong bootstrap password for initial super_admin in production (never use weak defaults)

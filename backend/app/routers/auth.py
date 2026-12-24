@@ -23,6 +23,7 @@ from app.core.security import (
     verify_totp,
 )
 from app.core.security_middleware import get_client_ip
+from app.core.turnstile import verify_turnstile_token
 from app.db.database import get_db
 
 logger = logging.getLogger("lipcams.auth")
@@ -87,12 +88,14 @@ def _create_session_and_token(db: Session, user: User, request: Request) -> str:
 
 @router.get("/demo-personas")
 def list_demo_personas(db: Session = Depends(get_db)):
+    site_key = settings.TURNSTILE_SITE_KEY.strip() or None
     if not settings.ENABLE_DEMO_QUICK_LOGIN:
-        return {"demo_mode": False, "personas": []}
+        return {"demo_mode": False, "personas": [], "turnstile_site_key": site_key}
     users = db.query(User).filter(User.is_active == True).order_by(User.id.asc()).all()  # noqa: E712
     return {
         "demo_mode": True,
         "personas": [serialize_user(u).model_dump() for u in users],
+        "turnstile_site_key": site_key,
     }
 
 
@@ -111,6 +114,13 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
         )
         db.commit()
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Automated bot submission blocked.")
+
+    # Anti-bot Turnstile verification (when configured)
+    if not verify_turnstile_token(payload.turnstile_token, "login", get_client_ip(request)):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Security verification could not be completed. Please try again.",
+        )
 
     now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.username == payload.username.strip()).first()

@@ -11,6 +11,7 @@ class LoginRequest(BaseModel):
     password: str
     mfa_code: Optional[str] = None
     website_hp: Optional[str] = None  # Invisible anti-bot honeypot field
+    turnstile_token: Optional[str] = None
 
 
 class DemoSwitchRequest(BaseModel):

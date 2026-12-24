@@ -702,8 +702,17 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  demoPersonas: () => request<{ demo_mode: boolean; personas: UserSummary[] }>('/api/v1/auth/demo-personas'),
-  login: (username: string, password: string, mfa_code?: string, website_hp?: string) =>
+  demoPersonas: () =>
+    request<{ demo_mode: boolean; personas: UserSummary[]; turnstile_site_key?: string | null }>(
+      '/api/v1/auth/demo-personas'
+    ),
+  login: (
+    username: string,
+    password: string,
+    mfa_code?: string,
+    website_hp?: string,
+    turnstile_token?: string
+  ) =>
     request<{ access_token: string; user: UserSummary; demo_mode: boolean }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify({
@@ -711,6 +720,7 @@ export const api = {
         password,
         mfa_code: mfa_code || undefined,
         website_hp: website_hp || undefined,
+        turnstile_token: turnstile_token || undefined,
       }),
     }),
   demoSwitch: (username: string) =>

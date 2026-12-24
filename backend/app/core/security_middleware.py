@@ -56,10 +56,15 @@ rate_limiter = SlidingWindowRateLimiter()
 
 
 def get_client_ip(request: Request) -> str:
-    """Resolve client IP safely behind cPanel/Nginx/Cloudflare reverse proxy."""
-    forwarded = request.headers.get("cf-connecting-ip") or request.headers.get("x-forwarded-for")
+    """Resolve client IP safely behind Cloudflare / reverse proxy (resist left-side XFF spoofing)."""
+    cf_ip = request.headers.get("cf-connecting-ip")
+    if cf_ip and cf_ip.strip():
+        return cf_ip.strip()[:64]
+    forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()[:64]
+        parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+        if parts:
+            return parts[-1][:64]
     return (request.client.host if request.client else "unknown")[:64]
 
 
@@ -139,8 +144,9 @@ async def security_headers_and_rate_limit_middleware(request: Request, call_next
             "img-src 'self' data: blob:; "
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
             "font-src 'self' https://fonts.gstatic.com; "
-            "script-src 'self'; "
-            "connect-src 'self'; "
+            "script-src 'self' https://challenges.cloudflare.com; "
+            "frame-src https://challenges.cloudflare.com; "
+            "connect-src 'self' https://challenges.cloudflare.com; "
             "object-src 'none'; "
             "base-uri 'self'; "
             "form-action 'self'; "

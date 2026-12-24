@@ -1,5 +1,4 @@
 import React from 'react'
-import { ShieldIcon } from '../components/Icons'
 import { Lang } from '../i18n/translations'
 
 interface Props {
@@ -112,57 +111,95 @@ const PRIVACY_CLAUSES: Clause[] = [
   },
 ]
 
+const WATERMARK_ROWS = [
+  { main: 'LÖWE INSURANCE', sub: 'LÖWE INSURANCE AGENCY • OFFICIAL PRIVACY POLICY' },
+  { main: 'LÖWE INSURANCE', sub: 'TANZANIA PDPA 2022 • TIRA REGULATED TRANSIT COVER' },
+  { main: 'LÖWE INSURANCE', sub: 'LÖWE × POSTA TANZANIA • DATA GOVERNANCE' },
+  { main: 'LÖWE INSURANCE', sub: 'PROTECTED TRANSIT COVER • WWW.LOWEINSURANCE.CO.TZ' },
+  { main: 'LÖWE INSURANCE', sub: 'LÖWE INSURANCE AGENCY • OFFICIAL GOVERNANCE' },
+]
+
 export const PrivacyPolicyPage: React.FC<Props> = ({ lang, onBack, onOpenTerms }) => {
   const isSw = lang === 'sw'
 
   return (
-    <div className="auth-shell" style={{ alignItems: 'flex-start' }}>
-      <div className="card legal-doc-card">
-        <div className="legal-doc-watermark-layer" aria-hidden="true">
-          <img src="/lowe-mark.png" alt="" className="legal-wm-img legal-wm-top" />
-          <img src="/lowe-mark.png" alt="" className="legal-wm-img legal-wm-center" />
-          <img src="/lowe-mark.png" alt="" className="legal-wm-img legal-wm-bottom" />
+    <div className="legal-doc-shell">
+      <div className="legal-doc-actionbar no-print">
+        {onBack ? (
+          <button type="button" className="legal-back-link" onClick={onBack}>
+            <span>&larr;</span>
+            <span>{isSw ? 'Rudi kwenye Tovuti' : 'Back to Website'}</span>
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="legal-action-btns">
+          {onOpenTerms && (
+            <button type="button" className="legal-pill-outline" onClick={onOpenTerms}>
+              {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+            </button>
+          )}
+          <button type="button" className="legal-pill-primary" onClick={() => window.print()}>
+            <svg width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" viewBox="0 0 24 24" aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+            </svg>
+            <span>{isSw ? 'Pakua PDF' : 'Download PDF'}</span>
+          </button>
+          <button type="button" className="legal-pill-outline" onClick={() => window.print()}>
+            {isSw ? 'Chapisha' : 'Print'}
+          </button>
+        </div>
+      </div>
+
+      <article className="legal-sheet">
+        <div className="legal-sheet-wm-layer" aria-hidden="true">
+          {WATERMARK_ROWS.map((wm, i) => (
+            <div key={i} className="legal-sheet-wm-text">
+              {wm.main}
+              <span className="legal-sheet-wm-sub">{wm.sub}</span>
+            </div>
+          ))}
         </div>
 
-        <div className="legal-doc-content">
-          <div className="card-header" style={{ marginBottom: 12 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <img
-                src="/lowe-mark.png"
-                alt="LÖWE Insurance Agency"
-                style={{ width: 28, height: 28, objectFit: 'contain' }}
-              />
-              <div>
-                <h2 style={{ marginBottom: 2 }}>
-                  {isSw ? 'Sera ya Faragha (Privacy Policy)' : 'Privacy Policy'}
-                </h2>
-                <div className="legal-doc-meta">
+        <div className="legal-sheet-content">
+          <header className="legal-sheet-header">
+            <div className="legal-sheet-title-block">
+              <div className="legal-sheet-eyebrow-row">
+                <img src="/lowe-mark.png" alt="LÖWE Insurance Agency" className="legal-sheet-mark" />
+                <span className="legal-sheet-eyebrow">
                   {isSw
-                    ? 'Toleo: LOWE-PP-v1.0 · PDPA 2022 · LÖWE Insurance Agency × POSTA Tanzania'
-                    : 'Version: LOWE-PP-v1.0 · Tanzania PDPA 2022 · LÖWE Insurance Agency × POSTA Tanzania'}
-                </div>
+                    ? 'WARAKA RASMI WA ULINZI WA DATA NA FARAGHA'
+                    : 'OFFICIAL DATA PROTECTION & PRIVACY GOVERNANCE'}
+                </span>
               </div>
+              <h1 className="legal-sheet-h1">
+                {isSw ? 'SERA YA FARAGHA (PRIVACY POLICY)' : 'LÖWE PRIVACY POLICY'}
+              </h1>
+              <p className="legal-sheet-tagline">
+                {isSw
+                  ? '"Ulinzi salama wa vifurushi, barua na mizigo kwa ushirikiano na POSTA Tanzania."'
+                  : '"Trusted transit protection for parcels, letters, and cargo with POSTA Tanzania."'}
+              </p>
             </div>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {onOpenTerms && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenTerms}>
-                  <ShieldIcon size={13} /> {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
-                </button>
-              )}
-              {onBack && (
-                <button type="button" className="btn btn-outline btn-sm" onClick={onBack}>
-                  {isSw ? '← Rudi' : '← Back'}
-                </button>
-              )}
-            </div>
-          </div>
 
-          <div className="legal-doc-clauses">
+            <div className="legal-sheet-contact-block">
+              <div className="legal-sheet-org">LÖWE Insurance Agency</div>
+              <div>
+                {isSw ? 'Toleo:' : 'Document Ref:'} <strong>LOWE-PP-v1.0</strong>
+              </div>
+              <div>
+                {isSw ? 'Sheria:' : 'Compliance:'} Tanzania PDPA 2022 · TIRA
+              </div>
+              <div>Web: www.loweinsurance.co.tz</div>
+            </div>
+          </header>
+
+          <div className="legal-sheet-sections">
             {PRIVACY_CLAUSES.map((clause, idx) => (
-              <section key={idx} className="legal-clause-box">
-                <h3>{isSw ? clause.titleSw : clause.titleEn}</h3>
+              <section key={idx} className="legal-sheet-section">
+                <h2 className="legal-sheet-h2">{isSw ? clause.titleSw : clause.titleEn}</h2>
                 {(isSw ? clause.bodySw : clause.bodyEn).map((para, pIdx) => (
-                  <p key={pIdx} style={{ marginTop: pIdx === 0 ? 0 : 8 }}>
+                  <p key={pIdx} className="legal-sheet-p">
                     {para}
                   </p>
                 ))}
@@ -170,13 +207,26 @@ export const PrivacyPolicyPage: React.FC<Props> = ({ lang, onBack, onOpenTerms }
             ))}
           </div>
 
-          <p className="smallprint legal-doc-footer-note">
-            {isSw
-              ? '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · Kwa kutumia huduma zetu, unathibitisha umesoma na kukubaliana na Sera hii ya Faragha.'
-              : '© LÖWE Insurance Agency · Dar es Salaam, Tanzania · By continuing to use our services, you confirm that you have read and agreed to this Privacy Policy.'}
-          </p>
+          <footer className="legal-sheet-footer">
+            <div>
+              <div className="legal-sheet-footer-title">LÖWE Insurance Agency — Regulatory &amp; Privacy Desk</div>
+              <div>Dar es Salaam, United Republic of Tanzania</div>
+              <div>Official Partnership: LÖWE × Tanzania Posts Corporation (POSTA)</div>
+            </div>
+            <div className="legal-sheet-footer-right">
+              <div style={{ fontWeight: 700, color: '#102A43' }}>
+                {isSw ? 'Kumbukumbu ya Sera' : 'Official Governance Portal'}
+              </div>
+              <div style={{ color: '#183B56', fontWeight: 600 }}>https://loweinsurance.co.tz</div>
+              <div style={{ fontStyle: 'italic', color: '#627D98' }}>
+                {isSw
+                  ? 'Kwa kutumia huduma zetu, unathibitisha umesoma na kukubali Sera hii.'
+                  : 'By continuing to use our services, you accept this Privacy Policy.'}
+              </div>
+            </div>
+          </footer>
         </div>
-      </div>
+      </article>
     </div>
   )
 }

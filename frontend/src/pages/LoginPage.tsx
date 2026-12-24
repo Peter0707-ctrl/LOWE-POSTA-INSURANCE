@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { api, UserSummary } from '../api/client'
 import { LockIcon, ShieldIcon } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
+import { TurnstileWidget } from '../components/TurnstileWidget'
 import { Lang, t } from '../i18n/translations'
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
   onOpenTrack: () => void
   onBackHome?: () => void
 }
+
+const ENV_TURNSTILE_SITE_KEY = String(import.meta.env.VITE_TURNSTILE_SITE_KEY || '').trim()
 
 export const LoginPage: React.FC<Props> = ({
   lang,
@@ -29,6 +32,11 @@ export const LoginPage: React.FC<Props> = ({
   const [loading, setLoading] = useState(false)
   const [demoMode, setDemoMode] = useState(false)
   const [personas, setPersonas] = useState<UserSummary[]>([])
+  const [serverSiteKey, setServerSiteKey] = useState('')
+  const [turnstileToken, setTurnstileToken] = useState('')
+  const [turnstileReset, setTurnstileReset] = useState(0)
+
+  const activeSiteKey = ENV_TURNSTILE_SITE_KEY || serverSiteKey
 
   useEffect(() => {
     api
@@ -36,15 +44,35 @@ export const LoginPage: React.FC<Props> = ({
       .then((res) => {
         setDemoMode(res.demo_mode)
         setPersonas(res.personas)
+        if (res.turnstile_site_key) {
+          setServerSiteKey(String(res.turnstile_site_key).trim())
+        }
       })
       .catch(() => {})
   }, [])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (activeSiteKey && !turnstileToken) {
+      notifyError(
+        new Error(
+          lang === 'sw'
+            ? 'Tafadhali kamilisha uthibitisho wa usalama kabla ya kuingia.'
+            : 'Please complete the security verification before signing in.'
+        ),
+        { title: lang === 'sw' ? 'Uthibitisho Unahitajika' : 'Verification Required' }
+      )
+      return
+    }
     setLoading(true)
     try {
-      const res = await api.login(username, password, mfaCode || undefined, websiteHp || undefined)
+      const res = await api.login(
+        username,
+        password,
+        mfaCode || undefined,
+        websiteHp || undefined,
+        turnstileToken || undefined
+      )
       onAuthenticated(res.access_token, res.user, res.demo_mode)
     } catch (err) {
       notifyError(err, {
@@ -52,6 +80,8 @@ export const LoginPage: React.FC<Props> = ({
       })
     } finally {
       setLoading(false)
+      setTurnstileToken('')
+      setTurnstileReset((n) => n + 1)
     }
   }
 
@@ -71,7 +101,7 @@ export const LoginPage: React.FC<Props> = ({
 
   return (
     <div className="auth-shell">
-      <div className="auth-grid">
+      <div className={demoMode ? 'auth-grid' : 'auth-grid auth-grid-single'}>
         <div className="card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -117,7 +147,7 @@ export const LoginPage: React.FC<Props> = ({
                 required
               />
             </div>
-            <div className="field" style={{ marginBottom: 14 }}>
+            <div className="field" style={{ marginBottom: 12 }}>
               <label>{t(lang, 'mfa_code')}</label>
               <input
                 value={mfaCode}
@@ -125,8 +155,23 @@ export const LoginPage: React.FC<Props> = ({
                 placeholder="Optional unless MFA enabled"
               />
             </div>
+
+            {activeSiteKey && (
+              <TurnstileWidget
+                siteKey={activeSiteKey}
+                action="login"
+                resetTrigger={turnstileReset}
+                onToken={setTurnstileToken}
+              />
+            )}
+
             <div className="actions">
-              <button className="btn btn-primary" type="submit" disabled={loading} style={{ flex: 1 }}>
+              <button
+                className="btn btn-primary"
+                type="submit"
+                disabled={loading || (Boolean(activeSiteKey) && !turnstileToken)}
+                style={{ flex: 1 }}
+              >
                 {loading ? '...' : t(lang, 'sign_in')}
               </button>
               <button className="btn btn-secondary" type="button" onClick={onOpenVerify}>
@@ -145,57 +190,43 @@ export const LoginPage: React.FC<Props> = ({
               <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
                 {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
               </a>
-              .
+              .{' '}
+              {lang === 'sw'
+                ? 'Kwa usalama wako, session hufungwa kiotomatiki baada ya dakika 15 bila matumizi.'
+                : 'For your protection, inactive sessions sign out automatically after 15 minutes.'}
             </p>
           </form>
         </div>
 
-        <div className="card">
-          {demoMode ? (
-            <>
-              <h2>{t(lang, 'demo_personas_title')}</h2>
-              <p className="muted" style={{ marginTop: 0 }}>
-                {t(lang, 'demo_personas_sub')}
-              </p>
-              <div className="persona-grid">
-                {personas.map((p) => (
-                  <button
-                    key={p.username}
-                    type="button"
-                    className="persona-btn"
-                    disabled={loading}
-                    onClick={() => handleQuickLogin(p.username)}
-                  >
-                    <strong>{p.full_name}</strong>
-                    <span className="mono">
-                      {p.role} · {p.portal.toUpperCase()}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : (
-            <>
-              <h2>{lang === 'sw' ? 'Ufikiaji wa Watumishi Walioidhinishwa' : 'Authorized Staff Access'}</h2>
-              <p className="muted" style={{ marginTop: 0 }}>
-                {lang === 'sw'
-                  ? 'Tumia taarifa za kuingia ulizopewa na msimamizi wako wa LÖWE au POSTA. Akaunti mpya huundwa na Administrators pekee.'
-                  : 'Sign in using the credentials issued by your LÖWE or POSTA Administrator. New accounts are provisioned by Administrators only.'}
-              </p>
-              <div className="notice">
-                {lang === 'sw'
-                  ? 'Kwa usalama wako, session hufungwa kiotomatiki baada ya dakika 15 bila matumizi. Tafadhali usishirikishe nenosiri lako au msimbo wa MFA na mtu yeyote.'
-                  : 'For your protection, inactive sessions sign out automatically after 15 minutes. Never share your password or MFA code with anyone.'}
-              </div>
-            </>
-          )}
-
-          <div className="smallprint" style={{ marginTop: 14 }}>
-            {lang === 'sw'
-              ? 'LÖWE Insurance Agency × Shirika la Posta Tanzania (POSTA) · Ufikiaji usioidhinishwa umepigwa marufuku.'
-              : 'LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA) · Protected workspace — unauthorized access is prohibited.'}
+        {demoMode && (
+          <div className="card">
+            <h2>{t(lang, 'demo_personas_title')}</h2>
+            <p className="muted" style={{ marginTop: 0 }}>
+              {t(lang, 'demo_personas_sub')}
+            </p>
+            <div className="persona-grid">
+              {personas.map((p) => (
+                <button
+                  key={p.username}
+                  type="button"
+                  className="persona-btn"
+                  disabled={loading}
+                  onClick={() => handleQuickLogin(p.username)}
+                >
+                  <strong>{p.full_name}</strong>
+                  <span className="mono">
+                    {p.role} · {p.portal.toUpperCase()}
+                  </span>
+                </button>
+              ))}
+            </div>
+            <div className="smallprint" style={{ marginTop: 14 }}>
+              {lang === 'sw'
+                ? 'LÖWE Insurance Agency × Shirika la Posta Tanzania (POSTA)'
+                : 'LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA)'}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )
