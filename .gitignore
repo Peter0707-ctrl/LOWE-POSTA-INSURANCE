@@ -33,3 +33,4 @@ frontend/.vite/
 Thumbs.db
 *.log
 deploy_packages/
+.cloudflare/
