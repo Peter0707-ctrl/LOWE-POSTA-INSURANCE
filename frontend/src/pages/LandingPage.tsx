@@ -386,7 +386,7 @@ export const LandingPage: React.FC<Props> = ({
                 LÖWE
               </span>
               <span className="brand-sub" style={{ color: '#C2D8E8' }}>
-                POSTA × LÖWE INSURANCE
+                LÖWE INSURANCE
               </span>
             </div>
           </div>
