@@ -580,6 +580,8 @@ def simulate_posta_webhook(
     actor: ActorContext = Depends(require_user_roles("posta_admin", "lowe_admin", "super_admin", "sys_admin")),
     db: Session = Depends(get_db),
 ):
+    if settings.is_production:
+        raise HTTPException(status_code=404, detail="Resource not found.")
     shipment = (
         db.query(Shipment)
         .filter(Shipment.posta_tracking_id == payload.tracking_id.strip().upper())

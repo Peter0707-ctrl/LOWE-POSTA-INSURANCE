@@ -503,13 +503,18 @@ async def receive_shipment_webhook(
 ):
     """Spec Section 7 & 9: Signed webhook receiver for POSTA tracking events."""
     raw_body = await request.body()
+    if len(raw_body) > 256 * 1024:
+        raise HTTPException(status_code=413, detail="Request payload too large.")
     client = db.query(ApiClient).filter(ApiClient.is_active == True).first()  # noqa: E712
     secret = client.webhook_secret if client else settings.POSTA_WEBHOOK_SECRET
 
     if not verify_webhook_signature(raw_body, x_posta_signature or "", secret):
-        raise HTTPException(status_code=401, detail="Invalid or missing X-Posta-Signature HMAC header")
+        raise HTTPException(status_code=401, detail="Invalid or missing signature.")
 
-    data = ShipmentWebhookEventRequest.model_validate_json(raw_body)
+    try:
+        data = ShipmentWebhookEventRequest.model_validate_json(raw_body)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid event payload.")
     shipment = db.query(Shipment).filter(Shipment.posta_tracking_id == data.tracking_id.strip().upper()).first()
     if not shipment:
         raise HTTPException(status_code=404, detail=f"Shipment '{data.tracking_id}' not found")

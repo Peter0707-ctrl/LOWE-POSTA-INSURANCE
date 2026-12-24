@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import UPLOADS_DIR
 from app.core.deps import ActorContext, get_current_actor, require_roles, require_user_roles
-from app.core.file_validation import validate_claim_evidence_upload
+from app.core.file_validation import read_upload_limited, validate_claim_evidence_upload
 from app.db.database import get_db
 from app.models.entities import Claim, ClaimDocument, PolicyCertificate, Shipment
 from app.schemas.schemas import ClaimNoticeRequest, ClaimOut, ClaimUpdateRequest
@@ -176,7 +176,7 @@ async def upload_claim_document(
     if not claim:
         raise HTTPException(status_code=404, detail="Claim not found")
 
-    content = await file.read()
+    content = await read_upload_limited(file, max_bytes=10 * 1024 * 1024)
     validate_claim_evidence_upload(file.filename or "", content, max_bytes=10 * 1024 * 1024)
 
     safe_name = _safe_filename(file.filename or "evidence.bin")
@@ -218,6 +218,18 @@ def download_claim_document(
         .filter(ClaimDocument.claim_id == claim_id, ClaimDocument.id == doc_id)
         .first()
     )
-    if not doc or not Path(doc.stored_path).exists():
+    uploads_root = UPLOADS_DIR.resolve()
+    if not doc:
         raise HTTPException(status_code=404, detail="Claim document not found")
-    return FileResponse(doc.stored_path, filename=doc.filename, media_type=doc.content_type or "application/octet-stream")
+    doc_path = Path(doc.stored_path).resolve()
+    if not doc_path.is_relative_to(uploads_root) or not doc_path.exists() or not doc_path.is_file():
+        raise HTTPException(status_code=404, detail="Claim document not found")
+    return FileResponse(
+        doc_path,
+        filename=Path(doc.filename).name,
+        media_type="application/octet-stream",
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )

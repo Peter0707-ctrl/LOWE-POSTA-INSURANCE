@@ -1,7 +1,23 @@
 from pathlib import Path
 from typing import Set
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
+
+
+async def read_upload_limited(upload: UploadFile, max_bytes: int, chunk_size: int = 65536) -> bytes:
+    """Read an UploadFile in fixed chunks and abort immediately if size exceeds max_bytes (prevents OOM DoS)."""
+    buf = bytearray()
+    while True:
+        chunk = await upload.read(chunk_size)
+        if not chunk:
+            break
+        buf.extend(chunk)
+        if len(buf) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"File exceeds {max_bytes // (1024 * 1024)} MB limit.",
+            )
+    return bytes(buf)
 
 
 # Magic-byte signatures to prevent spoofed Content-Type / extension uploads (e.g. HTML/JS/SVG XSS disguised as PNG)

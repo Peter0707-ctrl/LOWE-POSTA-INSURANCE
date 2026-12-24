@@ -1,3 +1,4 @@
+import hmac
 import io
 import re
 import secrets
@@ -18,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import MEDIA_DIR, UPLOADS_DIR, settings
 from app.core.deps import ActorContext, require_roles
-from app.core.file_validation import validate_image_upload
+from app.core.file_validation import read_upload_limited, validate_image_upload
 from app.db.database import get_db
 from app.models.entities import (
     Claim,
@@ -98,7 +99,7 @@ async def upload_shipment_media(
     if stage_clean not in {"DISPATCH", "TRANSIT", "DELIVERY_OK", "DELIVERY_DISPUTE"}:
         raise HTTPException(status_code=400, detail="Invalid media stage")
 
-    content = await file.read()
+    content = await read_upload_limited(file, max_bytes=8 * 1024 * 1024)
     ext = validate_image_upload(file.filename or "", content, max_bytes=8 * 1024 * 1024)
 
     safe_name = _safe_filename(file.filename or f"parcel{ext}")
@@ -149,7 +150,13 @@ def serve_shipment_media(filename: str):
         raise HTTPException(status_code=404, detail="Media file not found")
     if path.suffix.lower() not in ALLOWED_IMAGE_EXTS:
         raise HTTPException(status_code=404, detail="Media file not found")
-    return FileResponse(path, headers={"X-Content-Type-Options": "nosniff"})
+    return FileResponse(
+        path,
+        headers={
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "sandbox",
+        },
+    )
 
 
 @router.post("/shipments/{shipment_id}/transit-status")
@@ -740,7 +747,7 @@ async def confirm_customer_handover(
             detail="This verification code has expired. Please ask the POSTA counter officer to generate a fresh QR/code.",
         )
 
-    if otp_code.strip() != handover.otp_code:
+    if not hmac.compare_digest(otp_code.strip(), str(handover.otp_code or "")):
         handover.failed_attempts += 1
         if handover.failed_attempts >= settings.MAX_OTP_ATTEMPTS:
             handover.status = "OTP_LOCKED"
@@ -764,13 +771,19 @@ async def confirm_customer_handover(
     cond = condition.strip().upper()
     if cond not in {"GOOD", "ISSUE"}:
         raise HTTPException(status_code=400, detail="Condition must be GOOD or ISSUE")
+    if len(receiver_name.strip()) < 2 or len(receiver_name.strip()) > 150:
+        raise HTTPException(status_code=400, detail="Please enter a valid receiver name.")
+    if notes and len(notes) > 2000:
+        raise HTTPException(status_code=400, detail="Notes must be under 2,000 characters.")
 
     shipment = handover.shipment
+    if len(photos) > 5:
+        raise HTTPException(status_code=400, detail="A maximum of 5 photos may be uploaded per submission.")
     valid_photos: list[tuple[str, str, bytes]] = []
     for f in photos:
         if not f.filename:
             continue
-        raw = await f.read()
+        raw = await read_upload_limited(f, max_bytes=8 * 1024 * 1024)
         validate_image_upload(f.filename, raw, max_bytes=8 * 1024 * 1024)
         valid_photos.append((_safe_filename(f.filename), f.content_type or "image/jpeg", raw))
 
@@ -954,7 +967,7 @@ async def assisted_counter_handover(
         db.commit()
         raise HTTPException(status_code=400, detail="Pickup OTP code has expired. Generate a fresh code.")
 
-    if otp_code.strip() != handover.otp_code:
+    if not hmac.compare_digest(otp_code.strip(), str(handover.otp_code or "")):
         raise HTTPException(status_code=400, detail="Incorrect 6-digit pickup verification code.")
 
     cond = condition.strip().upper()

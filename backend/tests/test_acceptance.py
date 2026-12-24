@@ -979,6 +979,57 @@ def test_session_security_revocation_and_traversal_hardening(client: TestClient)
     assert client.get("/api/v1/auth/avatars/secret.py").status_code == 404
 
 
+def test_pass2_mfa_overwrite_lockout_and_webhook_hardening(client: TestClient):
+    """Verify MFA secret cannot be overwritten once enabled, bad MFA triggers lockout, and oversized/bad webhooks fail safely."""
+    h = _login(client, "lowe_underwriter")
+    s1 = client.post("/api/v1/auth/mfa/setup", headers=h)
+    assert s1.status_code == 200
+    secret = s1.json()["secret"]
+    code = pyotp.TOTP(secret).now()
+    en = client.post("/api/v1/auth/mfa/enable", json={"code": code}, headers=h)
+    assert en.status_code == 200
+
+    # Active MFA cannot be silently overwritten via setup or re-enabled
+    assert client.post("/api/v1/auth/mfa/setup", headers=h).status_code == 400
+    assert client.post("/api/v1/auth/mfa/enable", json={"code": code}, headers=h).status_code == 400
+
+    # Repeated bad MFA codes trigger account lockout (429)
+    for _ in range(settings.MAX_LOGIN_ATTEMPTS):
+        r = client.post(
+            "/api/v1/auth/login",
+            json={"username": "lowe_underwriter", "password": "Password123!", "mfa_code": "000000"},
+        )
+        assert r.status_code == 401
+    locked = client.post(
+        "/api/v1/auth/login",
+        json={"username": "lowe_underwriter", "password": "Password123!", "mfa_code": code},
+    )
+    assert locked.status_code == 429
+
+    # Oversized webhook body rejected with 413
+    big = b"x" * (260 * 1024)
+    r_big = client.post(
+        "/api/v1/webhooks/shipment-events",
+        content=big,
+        headers={"Content-Type": "application/json", "X-Posta-Signature": "deadbeef"},
+    )
+    assert r_big.status_code == 413
+
+    # simulate-webhook blocked (404) when ENVIRONMENT=production
+    orig_env = settings.ENVIRONMENT
+    try:
+        settings.ENVIRONMENT = "production"
+        admin_h = _login(client, "super_admin")
+        r_sim = client.post(
+            "/api/v1/integrations/simulate-webhook",
+            json={"tracking_id": "TZP-NONE", "event_type": "IN_TRANSIT", "location": "Dar"},
+            headers=admin_h,
+        )
+        assert r_sim.status_code == 404
+    finally:
+        settings.ENVIRONMENT = orig_env
+
+
 
 
 

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import AVATARS_DIR, settings
 from app.core.deps import ActorContext, get_correlation_id, get_current_session_id, get_current_user
-from app.core.file_validation import validate_image_upload
+from app.core.file_validation import read_upload_limited, validate_image_upload
 from app.core.security import (
     create_access_token,
     dummy_password_check,
@@ -151,6 +151,24 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
 
     if user.mfa_enabled:
         if not payload.mfa_code or not verify_totp(user.mfa_secret or "", payload.mfa_code):
+            user.failed_login_attempts += 1
+            if user.failed_login_attempts >= settings.MAX_LOGIN_ATTEMPTS:
+                lock_until = now + timedelta(minutes=settings.LOGIN_LOCKOUT_MINUTES)
+                user.locked_until = lock_until
+                log_audit(
+                    db,
+                    action="LOGIN_MFA_LOCKOUT",
+                    object_type="User",
+                    object_id=str(user.id),
+                    actor_username=user.username,
+                    actor_role=user.role,
+                    after={
+                        "failed_attempts": user.failed_login_attempts,
+                        "locked_until": lock_until.isoformat(),
+                        "ip": get_client_ip(request),
+                    },
+                )
+            db.commit()
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Valid MFA 6-digit code is required for this account",
@@ -386,7 +404,7 @@ async def upload_my_avatar(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    content = await file.read()
+    content = await read_upload_limited(file, max_bytes=5 * 1024 * 1024)
     ext = validate_image_upload(file.filename or "", content, max_bytes=5 * 1024 * 1024)
 
     if user.avatar_url and user.avatar_url.startswith("/api/v1/auth/avatars/"):
@@ -465,10 +483,15 @@ def get_avatar(filename: str):
 
 @router.post("/mfa/setup", response_model=MfaSetupResponse)
 def setup_mfa(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.mfa_enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="MFA is already enabled on this account. Contact an administrator to reset MFA.",
+        )
     secret = generate_mfa_secret()
     user.mfa_secret = secret
     db.commit()
-    uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="LIPCAMS-LOWE")
+    uri = pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="LÖWE Insurance")
     return MfaSetupResponse(secret=secret, otpauth_uri=uri)
 
 
@@ -479,6 +502,8 @@ def enable_mfa(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    if user.mfa_enabled:
+        raise HTTPException(status_code=400, detail="MFA is already enabled on this account.")
     if not user.mfa_secret or not verify_totp(user.mfa_secret, payload.code):
         raise HTTPException(status_code=400, detail="Invalid TOTP verification code")
     user.mfa_enabled = True
