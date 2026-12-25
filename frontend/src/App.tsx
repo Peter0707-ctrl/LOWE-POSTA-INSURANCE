@@ -662,11 +662,10 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
                 href="https://wa.me/255779304500"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Contact CREST (+255 779 304 500)"
+                title="Contact CREST"
               >
                 <strong>CREST</strong>
-              </a>{' '}
-              (<a href="tel:+255779304500">+255 779 304 500</a>)
+              </a>
             </span>
           </span>
         </footer>
@@ -1106,11 +1105,10 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
                 href="https://wa.me/255779304500"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="Contact CREST (+255 779 304 500)"
+                title="Contact CREST"
               >
                 <strong>CREST</strong>
-              </a>{' '}
-              (<a href="tel:+255779304500">+255 779 304 500</a>)
+              </a>
             </span>
           </span>
         </footer>

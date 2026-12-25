@@ -734,17 +734,10 @@ export const LandingPage: React.FC<Props> = ({
                   href="https://wa.me/255779304500"
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Contact CREST (+255 779 304 500)"
+                  title="Contact Crest"
                   style={{ color: '#FFFFFF', textDecoration: 'underline', textUnderlineOffset: '2px' }}
                 >
                   <strong>Crest</strong>
-                </a>{' '}
-                ·{' '}
-                <a
-                  href="tel:+255779304500"
-                  style={{ color: '#C2D8E8', textDecoration: 'none' }}
-                >
-                  +255 779 304 500
                 </a>
               </span>
             </div>
