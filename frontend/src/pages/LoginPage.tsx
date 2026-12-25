@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { api, UserSummary } from '../api/client'
-import { LockIcon, ShieldIcon } from '../components/Icons'
+import { ShieldIcon } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
 import { TurnstileWidget } from '../components/TurnstileWidget'
 import { Lang, t } from '../i18n/translations'
@@ -27,7 +27,9 @@ export const LoginPage: React.FC<Props> = ({
   const { notifyError } = useNotify()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [mfaCode, setMfaCode] = useState('')
+  const [showOtp, setShowOtp] = useState(false)
   const [websiteHp, setWebsiteHp] = useState('')
   const [loading, setLoading] = useState(false)
   const [demoMode, setDemoMode] = useState(false)
@@ -37,6 +39,7 @@ export const LoginPage: React.FC<Props> = ({
   const [turnstileReset, setTurnstileReset] = useState(0)
 
   const activeSiteKey = ENV_TURNSTILE_SITE_KEY || serverSiteKey
+  const isSw = lang === 'sw'
 
   useEffect(() => {
     api
@@ -56,11 +59,11 @@ export const LoginPage: React.FC<Props> = ({
     if (activeSiteKey && !turnstileToken) {
       notifyError(
         new Error(
-          lang === 'sw'
+          isSw
             ? 'Tafadhali kamilisha uthibitisho wa usalama kabla ya kuingia.'
             : 'Please complete the security verification before signing in.'
         ),
-        { title: lang === 'sw' ? 'Uthibitisho Unahitajika' : 'Verification Required' }
+        { title: isSw ? 'Uthibitisho Unahitajika' : 'Verification Required' }
       )
       return
     }
@@ -76,7 +79,7 @@ export const LoginPage: React.FC<Props> = ({
       onAuthenticated(res.access_token, res.user, res.demo_mode)
     } catch (err) {
       notifyError(err, {
-        title: lang === 'sw' ? 'Kuingia Kumeshindikana' : 'Unable to Sign In',
+        title: isSw ? 'Kuingia Kumeshindikana' : 'Unable to Sign In',
       })
     } finally {
       setLoading(false)
@@ -92,7 +95,7 @@ export const LoginPage: React.FC<Props> = ({
       onAuthenticated(res.access_token, res.user, res.demo_mode)
     } catch (err) {
       notifyError(err, {
-        title: lang === 'sw' ? 'Imeshindwa Kuingia Demo' : 'Demo Sign-In Unavailable',
+        title: isSw ? 'Imeshindwa Kuingia Demo' : 'Demo Sign-In Unavailable',
       })
     } finally {
       setLoading(false)
@@ -100,27 +103,38 @@ export const LoginPage: React.FC<Props> = ({
   }
 
   return (
-    <div className="auth-shell">
-      <div className={demoMode ? 'auth-grid' : 'auth-grid auth-grid-single'}>
-        <div className="card">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <LockIcon size={18} />
-              <h2>{t(lang, 'login_title')}</h2>
-            </div>
-            {onBackHome && (
-              <button className="btn btn-outline btn-sm" type="button" onClick={onBackHome}>
-                {lang === 'sw' ? '← Mwanzo' : '← Home'}
-              </button>
-            )}
-          </div>
-          <p className="muted" style={{ marginTop: 0, marginBottom: 14 }}>
-            {lang === 'sw'
-              ? 'Eneo la wafanyakazi walioidhinishwa pekee.'
-              : 'Authorized staff workspace.'}
+    <div className="auth-shell auth-shell-atelier">
+      <div className="auth-atelier">
+        {/* Left Architectural Intro Column */}
+        <div className="auth-atelier-intro">
+          <span className="auth-atelier-kicker">
+            {isSw ? 'Ukurasa wa Wafanyakazi' : 'LÖWE Workspace'}
+          </span>
+          <h2 className="auth-atelier-title">
+            {isSw ? 'Ingia kuendelea' : 'Sign in to continue'}
+          </h2>
+          <p className="auth-atelier-sub">
+            {isSw
+              ? 'Simamia bima za vifurushi, vyeti vya kidijitali, uhakiki wa makabidhiano na madai.'
+              : 'Access parcel underwriting, digital certificates, handover verification, and claims operations.'}
           </p>
+          <div className="auth-atelier-pills">
+            <button type="button" className="atelier-pill-btn" onClick={onOpenVerify}>
+              <ShieldIcon size={14} /> {t(lang, 'verify_portal')}
+            </button>
+            <button type="button" className="atelier-pill-btn" onClick={onOpenTrack}>
+              {isSw ? 'Fuatilia Mzigo' : 'Track Parcel'}
+            </button>
+          </div>
+        </div>
 
-          {sessionNotice && <div className="notice-warn">{sessionNotice}</div>}
+        {/* Right Borderless Underline Form Column */}
+        <div className="auth-atelier-form">
+          {sessionNotice && (
+            <div className="notice-warn" style={{ marginBottom: 18 }}>
+              {sessionNotice}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             {/* Invisible anti-bot honeypot */}
@@ -134,112 +148,152 @@ export const LoginPage: React.FC<Props> = ({
               value={websiteHp}
               onChange={(e) => setWebsiteHp(e.target.value)}
             />
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label htmlFor="login-username">{t(lang, 'username')}</label>
+
+            <div className="atelier-field">
+              <label htmlFor="login-username" className="atelier-label">
+                {t(lang, 'username')}
+              </label>
               <input
                 id="login-username"
                 name="username"
+                type="text"
+                className="atelier-input"
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={lang === 'sw' ? 'Jina la mtumiaji au barua pepe' : 'Username or email address'}
+                placeholder="name@loweinsurance.co.tz"
                 required
               />
             </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label htmlFor="login-password">{t(lang, 'password')}</label>
-              <input
-                id="login-password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
+
+            <div className="atelier-field">
+              <label htmlFor="login-password" className="atelier-label">
+                {t(lang, 'password')}
+              </label>
+              <div className="atelier-pw-wrap">
+                <input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  className="atelier-input"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  required
+                />
+                <button
+                  type="button"
+                  className="atelier-pw-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? (isSw ? 'Ficha' : 'Hide') : (isSw ? 'Onyesha' : 'Show')}
+                </button>
+              </div>
             </div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <label htmlFor="login-mfa">{t(lang, 'mfa_code')}</label>
-              <input
-                id="login-mfa"
-                name="mfa_code"
-                autoComplete="one-time-code"
-                inputMode="numeric"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-                placeholder={lang === 'sw' ? 'Kama umewashwa' : 'Optional'}
-              />
+
+            <div className="atelier-otp-row">
+              <button
+                type="button"
+                className="atelier-otp-toggle"
+                onClick={() => setShowOtp((prev) => !prev)}
+              >
+                {showOtp || mfaCode
+                  ? isSw
+                    ? '− Ficha msimbo wa uthibitisho'
+                    : '− Hide verification code'
+                  : isSw
+                  ? '+ Weka msimbo wa uthibitisho (tarakimu 6)'
+                  : '+ Add 6-digit verification code'}
+              </button>
+              {(showOtp || mfaCode) && (
+                <div className="atelier-otp-box">
+                  <input
+                    id="login-mfa"
+                    name="mfa_code"
+                    type="text"
+                    className="atelier-input"
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    placeholder={isSw ? 'Msimbo wa tarakimu 6' : '6-digit code'}
+                  />
+                </div>
+              )}
             </div>
 
             {activeSiteKey && (
-              <TurnstileWidget
-                siteKey={activeSiteKey}
-                action="login"
-                resetTrigger={turnstileReset}
-                onToken={setTurnstileToken}
-              />
+              <div className="atelier-turnstile-wrap">
+                <TurnstileWidget
+                  siteKey={activeSiteKey}
+                  action="login"
+                  resetTrigger={turnstileReset}
+                  onToken={setTurnstileToken}
+                />
+              </div>
             )}
 
-            <div className="actions">
+            <div className="atelier-cta-row">
               <button
-                className="btn btn-primary"
+                className="atelier-submit-btn"
                 type="submit"
                 disabled={loading || (Boolean(activeSiteKey) && !turnstileToken)}
-                style={{ flex: 1 }}
               >
-                {loading ? '...' : t(lang, 'sign_in')}
+                {loading ? '...' : `${t(lang, 'sign_in')} →`}
               </button>
-              <button className="btn btn-secondary" type="button" onClick={onOpenVerify}>
-                <ShieldIcon size={15} /> {t(lang, 'verify_portal')}
-              </button>
-              <button className="btn btn-outline" type="button" onClick={onOpenTrack}>
-                {lang === 'sw' ? 'Fuatilia Mzigo' : 'Track Parcel'}
-              </button>
+              {onBackHome && (
+                <button type="button" className="atelier-back-link" onClick={onBackHome}>
+                  {isSw ? '← Rudi Mwanzo' : '← Back to Home'}
+                </button>
+              )}
             </div>
-            <p className="smallprint" style={{ marginTop: 12, marginBottom: 0 }}>
-              {lang === 'sw' ? 'Kwa kuingia, unakubaliana na ' : 'By signing in, you agree to our '}
+
+            <p className="atelier-legal">
+              {isSw ? 'Kwa kuingia, unakubaliana na ' : 'By signing in, you agree to our '}
               <a href="/terms" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
-                {lang === 'sw' ? 'Vigezo na Masharti' : 'Terms & Conditions'}
+                {isSw ? 'Vigezo na Masharti' : 'Terms & Conditions'}
               </a>
-              {lang === 'sw' ? ' na ' : ' and '}
+              {isSw ? ' na ' : ' and '}
               <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
-                {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
+                {isSw ? 'Sera ya Faragha' : 'Privacy Policy'}
               </a>
               .
             </p>
           </form>
         </div>
-
-        {demoMode && (
-          <div className="card">
-            <h2>{t(lang, 'demo_personas_title')}</h2>
-            <p className="muted" style={{ marginTop: 0 }}>
-              {t(lang, 'demo_personas_sub')}
-            </p>
-            <div className="persona-grid">
-              {personas.map((p) => (
-                <button
-                  key={p.username}
-                  type="button"
-                  className="persona-btn"
-                  disabled={loading}
-                  onClick={() => handleQuickLogin(p.username)}
-                >
-                  <strong>{p.full_name}</strong>
-                  <span className="mono">
-                    {p.role} · {p.portal.toUpperCase()}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="smallprint" style={{ marginTop: 14 }}>
-              {lang === 'sw'
-                ? 'LÖWE Insurance Agency × Shirika la Posta Tanzania (POSTA)'
-                : 'LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA)'}
-            </div>
-          </div>
-        )}
       </div>
+
+      {demoMode && (
+        <div className="card atelier-demo-card">
+          <h2>{t(lang, 'demo_personas_title')}</h2>
+          <p className="muted" style={{ marginTop: 0 }}>
+            {t(lang, 'demo_personas_sub')}
+          </p>
+          <div className="persona-grid">
+            {personas.map((p) => (
+              <button
+                key={p.username}
+                type="button"
+                className="persona-btn"
+                disabled={loading}
+                onClick={() => handleQuickLogin(p.username)}
+              >
+                <strong>{p.full_name}</strong>
+                <span className="mono">
+                  {p.role} · {p.portal.toUpperCase()}
+                </span>
+              </button>
+            ))}
+          </div>
+          <div className="smallprint" style={{ marginTop: 14 }}>
+            {isSw
+              ? 'LÖWE Insurance Agency × Shirika la Posta Tanzania (POSTA)'
+              : 'LÖWE Insurance Agency × Tanzania Posts Corporation (POSTA)'}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
