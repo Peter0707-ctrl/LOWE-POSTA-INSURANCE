@@ -1,3 +1,4 @@
+import hmac
 import json
 from datetime import datetime, timedelta, timezone
 from typing import List, Optional
@@ -507,6 +508,11 @@ async def receive_shipment_webhook(
         raise HTTPException(status_code=413, detail="Request payload too large.")
     client = db.query(ApiClient).filter(ApiClient.is_active == True).first()  # noqa: E712
     secret = client.webhook_secret if client else settings.POSTA_WEBHOOK_SECRET
+    if not secret or (
+        settings.is_production
+        and hmac.compare_digest(secret.strip(), "lipcams_posta_webhook_hmac_secret_2026")
+    ):
+        raise HTTPException(status_code=401, detail="Webhook signature secret not configured.")
 
     if not verify_webhook_signature(raw_body, x_posta_signature or "", secret):
         raise HTTPException(status_code=401, detail="Invalid or missing signature.")

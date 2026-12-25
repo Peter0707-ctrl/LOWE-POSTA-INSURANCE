@@ -214,9 +214,16 @@ def seed_database(db: Session, include_sample_shipments: bool = True) -> None:
         admin_id = users_by_username["lowe_admin"].id
         approver_id = users_by_username["lowe_senior_uw"].id
 
-    # 2. POSTA API Client
+    # 2. POSTA API Client (NEVER seed or keep default sandbox keys active in production)
     api_client = db.query(ApiClient).filter(ApiClient.client_name == "POSTA-ICT-SANDBOX").first()
-    if not api_client:
+    using_default_sandbox_creds = (
+        settings.POSTA_DEMO_API_KEY == "lipcams_posta_sandbox_key_2026"
+        or settings.POSTA_WEBHOOK_SECRET == "lipcams_posta_webhook_hmac_secret_2026"
+    )
+    if settings.is_production and using_default_sandbox_creds:
+        if api_client and api_client.is_active:
+            api_client.is_active = False
+    elif not api_client:
         api_client = ApiClient(
             client_name="POSTA-ICT-SANDBOX",
             key_prefix=settings.POSTA_DEMO_API_KEY[:12],

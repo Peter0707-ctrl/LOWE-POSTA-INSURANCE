@@ -278,10 +278,8 @@ export const IntegrationsPage: React.FC<Props> = ({ lang }) => {
                   <span className="kv-val mono">{cl.webhook_signature_header}</span>
                 </div>
                 <div className="kv-row">
-                  <span className="kv-label">Swagger Docs</span>
-                  <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer" className="kv-val mono">
-                    /docs (OpenAPI 3)
-                  </a>
+                  <span className="kv-label">API Docs</span>
+                  <span className="kv-val mono">/docs (Disabled in Production)</span>
                 </div>
               </div>
             ))}

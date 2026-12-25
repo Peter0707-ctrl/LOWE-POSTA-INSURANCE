@@ -1,3 +1,4 @@
+import hmac
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -190,6 +191,10 @@ def get_current_actor(
         )
 
     if x_api_key:
+        if settings.is_production and hmac.compare_digest(
+            x_api_key.strip(), "lipcams_posta_sandbox_key_2026"
+        ):
+            raise HTTPException(status_code=401, detail="Invalid API key")
         clients = db.query(ApiClient).filter(ApiClient.is_active == True).all()  # noqa: E712
         for client in clients:
             if verify_api_key(x_api_key, client.api_key_hash):

@@ -504,6 +504,7 @@ def get_avatar(filename: str):
         headers={
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox",
+            "Cache-Control": "no-store, private",
         },
     )
 

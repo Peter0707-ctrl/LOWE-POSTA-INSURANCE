@@ -46,6 +46,10 @@ def _safe_filename(name: str) -> str:
     return cleaned[:100] or "photo.jpg"
 
 
+def _build_media_filename(shipment_id: int, stage_label: str, safe_name: str) -> str:
+    return f"ship_{shipment_id}_{stage_label.lower()}_{secrets.token_hex(12)}_{safe_name}"
+
+
 def _as_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=timezone.utc)
@@ -103,7 +107,7 @@ async def upload_shipment_media(
     ext = validate_image_upload(file.filename or "", content, max_bytes=8 * 1024 * 1024)
 
     safe_name = _safe_filename(file.filename or f"parcel{ext}")
-    stored_name = f"ship_{shipment.id}_{stage_clean.lower()}_{uuid.uuid4().hex[:8]}_{safe_name}"
+    stored_name = _build_media_filename(shipment.id, stage_clean, safe_name)
     dest = MEDIA_DIR / stored_name
     dest.write_bytes(content)
 
@@ -155,6 +159,7 @@ def serve_shipment_media(filename: str):
         headers={
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox",
+            "Cache-Control": "no-store, private",
         },
     )
 
@@ -807,7 +812,7 @@ async def confirm_customer_handover(
 
     saved_media_paths: list[tuple[str, str, int, bytes]] = []
     for fname, ctype, raw in valid_photos:
-        stored_name = f"ship_{shipment.id}_{stage_label.lower()}_{uuid.uuid4().hex[:8]}_{fname}"
+        stored_name = _build_media_filename(shipment.id, stage_label, fname)
         dest = MEDIA_DIR / stored_name
         dest.write_bytes(raw)
         db.add(
@@ -982,11 +987,13 @@ async def assisted_counter_handover(
     if cond not in {"GOOD", "ISSUE"}:
         raise HTTPException(status_code=400, detail="Condition must be GOOD or ISSUE")
 
+    if len(photos) > 5:
+        raise HTTPException(status_code=400, detail="A maximum of 5 photos may be uploaded per submission.")
     valid_photos: list[tuple[str, str, bytes]] = []
     for f in photos:
         if not f.filename:
             continue
-        raw = await f.read()
+        raw = await read_upload_limited(f, max_bytes=8 * 1024 * 1024)
         validate_image_upload(f.filename, raw, max_bytes=8 * 1024 * 1024)
         valid_photos.append((_safe_filename(f.filename), f.content_type or "image/jpeg", raw))
 
@@ -1003,7 +1010,7 @@ async def assisted_counter_handover(
 
     saved_media_paths: list[tuple[str, str, int, bytes]] = []
     for fname, ctype, raw in valid_photos:
-        stored_name = f"ship_{shipment.id}_{stage_label.lower()}_{uuid.uuid4().hex[:8]}_{fname}"
+        stored_name = _build_media_filename(shipment.id, stage_label, fname)
         dest = MEDIA_DIR / stored_name
         dest.write_bytes(raw)
         db.add(

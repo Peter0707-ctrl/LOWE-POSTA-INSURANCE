@@ -1,3 +1,5 @@
+import math
+import re
 from datetime import datetime
 from typing import Any, List, Optional
 
@@ -333,15 +335,15 @@ class ClaimNoticeRequest(BaseModel):
     reference: str = Field(..., min_length=3, max_length=80)  # policy_no, insurance_ref, or posta_tracking_id
     loss_type: str = Field(..., pattern="^(Lost|Damaged|Delayed|Short delivery)$")
     incident_date: Optional[datetime] = None
-    cause: Optional[str] = None
-    description: str = Field(..., min_length=5)
+    cause: Optional[str] = Field(default=None, max_length=250)
+    description: str = Field(..., min_length=5, max_length=5000)
 
 
 class ClaimUpdateRequest(BaseModel):
     status: Optional[str] = Field(default=None, pattern="^(Notice Received|Under Assessment|Approved|Rejected|Settled)$")
     reserve_tzs: Optional[float] = Field(default=None, ge=0)
     approved_amount_tzs: Optional[float] = Field(default=None, ge=0)
-    assessment_notes: Optional[str] = None
+    assessment_notes: Optional[str] = Field(default=None, max_length=5000)
 
 
 class ClaimDocumentOut(BaseModel):
@@ -397,7 +399,19 @@ class TariffProposalRequest(BaseModel):
     high_value_threshold_tzs: float = Field(default=10000000.0, gt=0)
     product_rates: dict[str, float]
     restricted_commodities: List[str] = []
-    reason: str = Field(..., min_length=3)
+    reason: str = Field(..., min_length=3, max_length=1000)
+
+    @field_validator("product_rates")
+    @classmethod
+    def validate_product_rates(cls, val: dict[str, float]) -> dict[str, float]:
+        if not val:
+            raise ValueError("product_rates must contain at least one product rate.")
+        for code, rate in val.items():
+            if not re.match(r"^[A-Z0-9_]{2,12}$", code):
+                raise ValueError(f"Invalid product rate key '{code}'.")
+            if not math.isfinite(rate) or rate < 0.0 or rate > 1.0:
+                raise ValueError(f"Rate for '{code}' must be between 0.0 and 1.0.")
+        return val
 
 
 class AuthorityProposalRequest(BaseModel):
