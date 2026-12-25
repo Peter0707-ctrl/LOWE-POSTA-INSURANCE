@@ -116,8 +116,8 @@ export const LoginPage: React.FC<Props> = ({
           </div>
           <p className="muted" style={{ marginTop: 0, marginBottom: 14 }}>
             {lang === 'sw'
-              ? 'Ufikiaji wa wafanyakazi pekee — akaunti hutengenezwa na POSTA / LÖWE Admins.'
-              : 'Authorized staff only — accounts are created by POSTA & LÖWE Administrators (no public sign-up).'}
+              ? 'Eneo la wafanyakazi walioidhinishwa pekee.'
+              : 'Authorized staff workspace.'}
           </p>
 
           {sessionNotice && <div className="notice-warn">{sessionNotice}</div>}
@@ -167,7 +167,7 @@ export const LoginPage: React.FC<Props> = ({
                 inputMode="numeric"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
-                placeholder="Optional unless MFA enabled"
+                placeholder={lang === 'sw' ? 'Kama umewashwa' : 'Optional'}
               />
             </div>
 
@@ -205,10 +205,7 @@ export const LoginPage: React.FC<Props> = ({
               <a href="/privacy" target="_blank" rel="noopener noreferrer" className="inline-link-btn">
                 {lang === 'sw' ? 'Sera ya Faragha' : 'Privacy Policy'}
               </a>
-              .{' '}
-              {lang === 'sw'
-                ? 'Kwa usalama wako, session hufungwa kiotomatiki baada ya dakika 15 bila matumizi.'
-                : 'For your protection, inactive sessions sign out automatically after 15 minutes.'}
+              .
             </p>
           </form>
         </div>

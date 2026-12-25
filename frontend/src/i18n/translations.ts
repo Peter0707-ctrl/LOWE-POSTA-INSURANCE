@@ -102,7 +102,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     login_sub: 'Role-based access for POSTA Branches and LÖWE Underwriting Teams',
     username: 'Username or Email',
     password: 'Password',
-    mfa_code: 'MFA 6-Digit Code (if enabled)',
+    mfa_code: 'Verification Code (if enabled)',
     demo_personas_title: 'Instant Demo Role Access (Pitch Mode)',
     demo_personas_sub: 'Click any role below to test end-to-end separation of duties. Password for manual login: Password123!',
 
@@ -231,7 +231,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
     login_sub: 'Ufikiaji wa majukumu kwa matawi ya POSTA na timu ya LÖWE Underwriting',
     username: 'Jina la Mtumiaji au Barua Pepe',
     password: 'Nenosiri',
-    mfa_code: 'Msimbo wa MFA (tarakimu 6, kama umewashwa)',
+    mfa_code: 'Msimbo wa Uthibitisho (kama umewashwa)',
     demo_personas_title: 'Ufikiaji wa Haraka wa Majukumu (Pitch Mode)',
     demo_personas_sub: 'Bofya jukumu lolote hapa chini kupima mgawanyo wa majukumu. Nenosiri la kawaida: Password123!',
 

@@ -108,7 +108,7 @@ def _validate_and_touch_session(
         db.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Session expired after {settings.SESSION_IDLE_TIMEOUT_MINUTES} minutes of inactivity. Please sign in again.",
+            detail="Session expired due to inactivity. Please sign in again.",
         )
 
     # Throttle DB writes to once per 15s during burst requests while preserving strict idle expiry

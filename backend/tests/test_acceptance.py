@@ -785,7 +785,7 @@ def test_security_idle_session_logout_lockout_honeypot_magic_bytes_and_headers(c
 
     expired_res = client.get("/api/v1/auth/me", headers=auth_h2)
     assert expired_res.status_code == 401
-    assert "15 minutes" in expired_res.json()["detail"]
+    assert "inactivity" in expired_res.json()["detail"].lower()
 
     # 5. Magic-byte upload check blocks fake PNG containing XSS script
     auth_h3 = _login(client, "posta_officer")

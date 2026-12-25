@@ -31,14 +31,12 @@ export const AccountSettingsPage: React.FC<Props> = ({ lang, user, onUserUpdated
   const [sessions, setSessions] = useState<
     { session_id: string; is_current: boolean; ip_address: string; user_agent: string; last_activity_at: string }[]
   >([])
-  const [idleLimit, setIdleLimit] = useState(15)
 
   useEffect(() => {
     api
       .listSessions()
       .then((res) => {
         setSessions(res.sessions)
-        setIdleLimit(res.idle_timeout_minutes)
       })
       .catch(() => {})
   }, [])
@@ -359,8 +357,8 @@ export const AccountSettingsPage: React.FC<Props> = ({ lang, user, onUserUpdated
             <h2>{lang === 'sw' ? 'Vikao Vilivyo Hai & Usalama wa Session' : 'Active Sessions & Idle Security'}</h2>
             <div className="muted">
               {lang === 'sw'
-                ? `Session hujifunga kiotomatiki baada ya dakika ${idleLimit} bila matumizi.`
-                : `Sessions automatically expire after ${idleLimit} minutes of inactivity.`}
+                ? 'Vikao visivyotumika hufungwa kiotomatiki kwa usalama wako.'
+                : 'Inactive sessions expire automatically for your security.'}
             </div>
           </div>
           <button className="btn btn-danger-outline btn-sm" type="button" onClick={handleLogoutAll}>

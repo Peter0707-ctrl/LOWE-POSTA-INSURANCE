@@ -193,8 +193,8 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         api.logout().catch(() => {})
         forceLocalLogout(
           lang === 'sw'
-            ? 'Session yako imefungwa kiotomatiki baada ya dakika 15 bila matumizi. Tafadhali ingia tena.'
-            : 'Your session expired automatically after 15 minutes of inactivity. Please sign in again.'
+            ? 'Kipindi chako kimeisha baada ya kutotumika kwa muda. Tafadhali ingia tena.'
+            : 'Your session expired due to inactivity. Please sign in again.'
         )
       } else if (idleMs >= IDLE_WARN_MS) {
         setIdleWarningSec(Math.max(1, Math.ceil((IDLE_TIMEOUT_MS - idleMs) / 1000)))
@@ -216,9 +216,9 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       setIdleWarningSec(null)
       notifySuccess(
         lang === 'sw'
-          ? 'Session yako imeongezewa muda kwa dakika 15 nyingine.'
-          : 'Your session has been extended for another 15 minutes.',
-        { title: lang === 'sw' ? 'Session Imefufuliwa' : 'Session Extended' }
+          ? 'Muda wako wa matumizi umeongezwa.'
+          : 'Your session has been extended.',
+        { title: lang === 'sw' ? 'Muda Umeongezwa' : 'Session Extended' }
       )
     } catch {
       forceLocalLogout(

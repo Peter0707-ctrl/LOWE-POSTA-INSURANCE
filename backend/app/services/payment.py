@@ -35,7 +35,7 @@ def get_payment_adapters() -> List[PaymentAdapterInfo]:
     return [
         PaymentAdapterInfo(
             code="azampay",
-            display_name="AzamPay Mobile Money (M-Pesa / Airtel / Tigo / Halopesa)",
+            display_name="Approved Mobile Money Channels (M-Pesa / Airtel / Tigo / Halopesa)",
             mode="active" if _azampay_configured() else "stub_ready",
             description="Instant mobile money checkout and automated receipt verification.",
         ),
