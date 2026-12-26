@@ -12,8 +12,8 @@ from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.pdfgen import canvas
-from sqlalchemy import or_
-from sqlalchemy.orm import Session
+from sqlalchemy import case, func, or_
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.config import settings
 from app.core.deps import ActorContext, get_current_actor, require_user_roles
@@ -26,6 +26,7 @@ from app.models.entities import (
     NotificationLog,
     Payment,
     PolicyCertificate,
+    Quote,
     Shipment,
     ShipmentEvent,
 )
@@ -93,7 +94,10 @@ def _compute_settlement(
     start_dt = _parse_date(from_date, end_of_day=False)
     end_dt = _parse_date(to_date, end_of_day=True)
 
-    q = db.query(Payment).filter(Payment.reconciliation_status == "Reconciled")
+    q = db.query(Payment).options(
+        joinedload(Payment.shipment).selectinload(Shipment.quotes),
+        joinedload(Payment.shipment).joinedload(Shipment.policy),
+    ).filter(Payment.reconciliation_status == "Reconciled")
     payments = q.order_by(Payment.id.desc()).all()
 
     rows = []
@@ -456,14 +460,39 @@ def export_settlement_pdf(
 
 @router.get("/reports/analytics")
 def get_portfolio_analytics(_actor: ActorContext = Depends(get_current_actor), db: Session = Depends(get_db)):
-    shipments = db.query(Shipment).all()
-    claims = db.query(Claim).all()
+    latest_q_id_sub = (
+        db.query(Quote.shipment_id.label("shipment_id"), func.max(Quote.id).label("max_qid"))
+        .group_by(Quote.shipment_id)
+        .subquery()
+    )
+    latest_q_sub = (
+        db.query(Quote.shipment_id.label("shipment_id"), Quote.total_premium_tzs.label("total_premium_tzs"))
+        .join(latest_q_id_sub, Quote.id == latest_q_id_sub.c.max_qid)
+        .subquery()
+    )
 
-    claims_by_shipment: dict[int, list[Claim]] = {}
-    for cl in claims:
-        claims_by_shipment.setdefault(cl.shipment_id, []).append(cl)
+    product_agg = (
+        db.query(
+            Shipment.product_code,
+            func.count(Shipment.id),
+            func.coalesce(func.sum(Shipment.declared_value_tzs), 0.0),
+            func.coalesce(func.sum(latest_q_sub.c.total_premium_tzs), 0.0),
+        )
+        .outerjoin(latest_q_sub, Shipment.id == latest_q_sub.c.shipment_id)
+        .group_by(Shipment.product_code)
+        .all()
+    )
+    product_rows = [
+        {
+            "product_code": code,
+            "count": int(cnt or 0),
+            "declared_value_tzs": float(dec or 0.0),
+            "quoted_premium_tzs": float(prem or 0.0),
+        }
+        for code, cnt, dec, prem in product_agg
+    ]
+    product_rows.sort(key=lambda x: x["quoted_premium_tzs"], reverse=True)
 
-    by_product: dict[str, dict] = {}
     delivery_funnel: dict[str, int] = {
         "BOOKED": 0,
         "IN_TRANSIT": 0,
@@ -471,32 +500,19 @@ def get_portfolio_analytics(_actor: ActorContext = Depends(get_current_actor), d
         "DELIVERED_OK": 0,
         "DELIVERY_DISPUTED": 0,
     }
+    for ds_val, cnt in (
+        db.query(Shipment.delivery_status, func.count(Shipment.id))
+        .group_by(Shipment.delivery_status)
+        .all()
+    ):
+        bucket = ds_val if ds_val in delivery_funnel else "BOOKED"
+        delivery_funnel[bucket] += int(cnt or 0)
+
     by_branch: dict[str, dict] = {}
 
-    for s in shipments:
-        prem = float(s.quotes[0].total_premium_tzs) if s.quotes else 0.0
-        reconciled = sum(
-            float(p.amount_tzs) for p in s.payments if p.reconciliation_status == "Reconciled"
-        )
-        s_claims = claims_by_shipment.get(s.id, [])
-        s_reserves = sum(float(c.reserve_tzs) for c in s_claims)
-
-        # Product bucket
-        pb = by_product.setdefault(
-            s.product_code,
-            {"product_code": s.product_code, "count": 0, "declared_value_tzs": 0.0, "quoted_premium_tzs": 0.0},
-        )
-        pb["count"] += 1
-        pb["declared_value_tzs"] += float(s.declared_value_tzs)
-        pb["quoted_premium_tzs"] += prem
-
-        # Delivery funnel
-        ds = s.delivery_status if s.delivery_status in delivery_funnel else "BOOKED"
-        delivery_funnel[ds] += 1
-
-        # Branch bucket
-        bname = (s.branch_name or "Dar es Salaam GPO").strip()
-        bb = by_branch.setdefault(
+    def _branch_bucket(raw_name: Optional[str]) -> dict:
+        bname = (raw_name or "Dar es Salaam GPO").strip() or "Dar es Salaam GPO"
+        return by_branch.setdefault(
             bname,
             {
                 "branch_name": bname,
@@ -508,13 +524,48 @@ def get_portfolio_analytics(_actor: ActorContext = Depends(get_current_actor), d
                 "claims_reserve_tzs": 0.0,
             },
         )
-        bb["shipment_count"] += 1
-        bb["declared_value_tzs"] += float(s.declared_value_tzs)
-        bb["reconciled_premium_tzs"] += reconciled
-        bb["claims_count"] += len(s_claims)
-        bb["claims_reserve_tzs"] += s_reserves
-        if s.delivery_status == "DELIVERY_DISPUTED":
-            bb["disputed_deliveries"] += 1
+
+    for raw_b, cnt, dec_sum, disp_cnt in (
+        db.query(
+            Shipment.branch_name,
+            func.count(Shipment.id),
+            func.coalesce(func.sum(Shipment.declared_value_tzs), 0.0),
+            func.coalesce(func.sum(case((Shipment.delivery_status == "DELIVERY_DISPUTED", 1), else_=0)), 0),
+        )
+        .group_by(Shipment.branch_name)
+        .all()
+    ):
+        bb = _branch_bucket(raw_b)
+        bb["shipment_count"] += int(cnt or 0)
+        bb["declared_value_tzs"] += float(dec_sum or 0.0)
+        bb["disputed_deliveries"] += int(disp_cnt or 0)
+
+    for raw_b, pay_sum in (
+        db.query(
+            Shipment.branch_name,
+            func.coalesce(func.sum(Payment.amount_tzs), 0.0),
+        )
+        .join(Payment, Payment.shipment_id == Shipment.id)
+        .filter(Payment.reconciliation_status == "Reconciled")
+        .group_by(Shipment.branch_name)
+        .all()
+    ):
+        bb = _branch_bucket(raw_b)
+        bb["reconciled_premium_tzs"] += float(pay_sum or 0.0)
+
+    for raw_b, c_cnt, c_res in (
+        db.query(
+            Shipment.branch_name,
+            func.count(Claim.id),
+            func.coalesce(func.sum(Claim.reserve_tzs), 0.0),
+        )
+        .join(Claim, Claim.shipment_id == Shipment.id)
+        .group_by(Shipment.branch_name)
+        .all()
+    ):
+        bb = _branch_bucket(raw_b)
+        bb["claims_count"] += int(c_cnt or 0)
+        bb["claims_reserve_tzs"] += float(c_res or 0.0)
 
     branch_rows = []
     for bb in by_branch.values():
@@ -528,7 +579,6 @@ def get_portfolio_analytics(_actor: ActorContext = Depends(get_current_actor), d
         branch_rows.append(bb)
 
     branch_rows.sort(key=lambda x: x["shipment_count"], reverse=True)
-    product_rows = sorted(by_product.values(), key=lambda x: x["quoted_premium_tzs"], reverse=True)
 
     return {
         "by_product": product_rows,
@@ -685,6 +735,12 @@ def _build_public_track_response(tracking_id: str, db: Session) -> dict:
 
     s = (
         db.query(Shipment)
+        .options(
+            joinedload(Shipment.sender),
+            joinedload(Shipment.receiver),
+            joinedload(Shipment.policy),
+            selectinload(Shipment.events),
+        )
         .filter(
             or_(
                 Shipment.posta_tracking_id.ilike(clean),
@@ -696,6 +752,12 @@ def _build_public_track_response(tracking_id: str, db: Session) -> dict:
     if not s:
         pol = (
             db.query(PolicyCertificate)
+            .options(
+                joinedload(PolicyCertificate.shipment).joinedload(Shipment.sender),
+                joinedload(PolicyCertificate.shipment).joinedload(Shipment.receiver),
+                joinedload(PolicyCertificate.shipment).joinedload(Shipment.policy),
+                joinedload(PolicyCertificate.shipment).selectinload(Shipment.events),
+            )
             .filter(PolicyCertificate.policy_no.ilike(clean))
             .first()
         )

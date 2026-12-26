@@ -1,16 +1,17 @@
 import logging
+import mimetypes
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
 import pyotp
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
-from app.core.config import AVATARS_DIR, settings
+from app.core.config import settings
+from app.services.storage import delete_object, load_object, save_object
 from app.core.deps import ActorContext, get_correlation_id, get_current_session_id, get_current_user
 from app.core.file_validation import read_upload_limited, validate_image_upload
 from app.core.security import (
@@ -435,17 +436,10 @@ async def upload_my_avatar(
     ext = validate_image_upload(file.filename or "", content, max_bytes=5 * 1024 * 1024)
 
     if user.avatar_url and user.avatar_url.startswith("/api/v1/auth/avatars/"):
-        old_name = Path(user.avatar_url.rsplit("/", 1)[-1]).name
-        old_path = (AVATARS_DIR / old_name).resolve()
-        if old_path.is_relative_to(AVATARS_DIR.resolve()) and old_path.exists():
-            try:
-                old_path.unlink()
-            except OSError as exc:
-                logger.warning("Could not remove old avatar %s: %s", old_name, exc)
+        delete_object("avatars", user.avatar_url.rsplit("/", 1)[-1])
 
     stored_name = f"user_{user.id}_{uuid.uuid4().hex[:10]}{ext}"
-    dest = AVATARS_DIR / stored_name
-    dest.write_bytes(content)
+    save_object("avatars", stored_name, content, file.content_type or "image/jpeg")
 
     user.avatar_url = f"/api/v1/auth/avatars/{stored_name}"
     log_audit(
@@ -468,13 +462,7 @@ def remove_my_avatar(
     db: Session = Depends(get_db),
 ):
     if user.avatar_url and user.avatar_url.startswith("/api/v1/auth/avatars/"):
-        old_name = Path(user.avatar_url.rsplit("/", 1)[-1]).name
-        old_path = (AVATARS_DIR / old_name).resolve()
-        if old_path.is_relative_to(AVATARS_DIR.resolve()) and old_path.exists():
-            try:
-                old_path.unlink()
-            except OSError as exc:
-                logger.warning("Could not remove old avatar %s: %s", old_name, exc)
+        delete_object("avatars", user.avatar_url.rsplit("/", 1)[-1])
     user.avatar_url = None
     log_audit(
         db,
@@ -495,12 +483,13 @@ def get_avatar(filename: str):
         raise HTTPException(status_code=404, detail="Avatar not found")
     if Path(safe_name).suffix.lower() not in _ALLOWED_AVATAR_EXTS:
         raise HTTPException(status_code=404, detail="Avatar not found")
-    avatars_root = AVATARS_DIR.resolve()
-    path = (avatars_root / safe_name).resolve()
-    if not path.is_relative_to(avatars_root) or not path.exists() or not path.is_file():
+    data = load_object("avatars", safe_name)
+    if data is None:
         raise HTTPException(status_code=404, detail="Avatar not found")
-    return FileResponse(
-        path,
+    media_type, _ = mimetypes.guess_type(safe_name)
+    return Response(
+        content=data,
+        media_type=media_type or "image/jpeg",
         headers={
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox",

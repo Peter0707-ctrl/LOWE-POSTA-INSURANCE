@@ -1,17 +1,25 @@
 import hmac
+import logging
+import os
 import threading
 import time
 from collections import defaultdict, deque
+from datetime import datetime, timezone
 from typing import Deque, Dict
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.core.config import settings
+from app.db.database import SessionLocal, engine
+from app.models.entities import RateLimitHit
+
+logger = logging.getLogger("lipcams.security")
 
 
 class SlidingWindowRateLimiter:
-    """Thread-safe in-memory sliding-window rate limiter with stale-bucket pruning."""
+    """Thread-safe rate limiter backed by PostgreSQL across workers with in-memory fallback."""
 
     def __init__(self, max_buckets: int = 10000) -> None:
         self._lock = threading.Lock()
@@ -37,7 +45,7 @@ class SlidingWindowRateLimiter:
                 self._buckets.pop(k, None)
         self._last_prune = now
 
-    def check(self, key: str, max_requests: int, window_seconds: int = 60) -> tuple[bool, int]:
+    def _check_memory(self, key: str, max_requests: int, window_seconds: int) -> tuple[bool, int]:
         now = time.monotonic()
         cutoff = now - window_seconds
         with self._lock:
@@ -50,6 +58,84 @@ class SlidingWindowRateLimiter:
                 return False, retry_after
             q.append(now)
             return True, 0
+
+    def _check_db(
+        self,
+        key: str,
+        max_requests: int,
+        window_seconds: int,
+        session_factory=SessionLocal,
+    ) -> tuple[bool, int]:
+        now_int = int(time.time())
+        now_dt = datetime.now(timezone.utc)
+        truncated_key = key[:160]
+        with session_factory() as s:
+            bind = s.get_bind()
+            dialect = bind.dialect.name if bind is not None else "sqlite"
+            if dialect == "postgresql":
+                row = s.execute(
+                    text(
+                        """
+                        INSERT INTO rate_limit_hits (bucket_key, window_start, hit_count, updated_at)
+                        VALUES (:k, :now, 1, :ts)
+                        ON CONFLICT (bucket_key) DO UPDATE SET
+                            hit_count = CASE
+                                WHEN rate_limit_hits.window_start + :win <= :now THEN 1
+                                ELSE rate_limit_hits.hit_count + 1
+                            END,
+                            window_start = CASE
+                                WHEN rate_limit_hits.window_start + :win <= :now THEN :now
+                                ELSE rate_limit_hits.window_start
+                            END,
+                            updated_at = :ts
+                        RETURNING hit_count, window_start
+                        """
+                    ),
+                    {"k": truncated_key, "now": now_int, "win": int(window_seconds), "ts": now_dt},
+                ).one()
+                hit_count, win_start = int(row[0]), int(row[1])
+            else:
+                rec = (
+                    s.query(RateLimitHit)
+                    .filter(RateLimitHit.bucket_key == truncated_key)
+                    .with_for_update()
+                    .first()
+                )
+                if rec is None:
+                    rec = RateLimitHit(
+                        bucket_key=truncated_key,
+                        window_start=now_int,
+                        hit_count=1,
+                        updated_at=now_dt,
+                    )
+                    s.add(rec)
+                elif rec.window_start + window_seconds <= now_int:
+                    rec.window_start = now_int
+                    rec.hit_count = 1
+                    rec.updated_at = now_dt
+                else:
+                    rec.hit_count += 1
+                    rec.updated_at = now_dt
+                hit_count, win_start = rec.hit_count, rec.window_start
+            s.commit()
+
+        if hit_count > max_requests:
+            retry_after = max(1, (win_start + window_seconds) - now_int)
+            return False, retry_after
+        return True, 0
+
+    def check(self, key: str, max_requests: int, window_seconds: int = 60) -> tuple[bool, int]:
+        use_shared = (
+            engine.dialect.name == "postgresql"
+            and not settings.is_testing
+            and not os.environ.get("PYTEST_CURRENT_TEST")
+        )
+        if use_shared:
+            try:
+                return self._check_db(key, max_requests, window_seconds)
+            except Exception as exc:
+                logger.warning("Shared DB rate limiter unavailable (%s); using local window.", type(exc).__name__)
+        return self._check_memory(key, max_requests, window_seconds)
 
 
 rate_limiter = SlidingWindowRateLimiter()

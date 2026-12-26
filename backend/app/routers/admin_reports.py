@@ -4,12 +4,14 @@ import json
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.deps import ActorContext, get_current_actor, require_user_roles
 from app.core.file_validation import sanitize_csv_cell
 from app.db.database import get_db
+from app.db.queries import mc_eager_options, shipment_eager_options
 from app.db.seed import seed_database
 from app.models.entities import (
     AuditEvent,
@@ -114,7 +116,13 @@ def list_mc_requests(
     ),
     db: Session = Depends(get_db),
 ):
-    rows = db.query(MakerCheckerRequest).order_by(MakerCheckerRequest.id.desc()).limit(200).all()
+    rows = (
+        db.query(MakerCheckerRequest)
+        .options(*mc_eager_options())
+        .order_by(MakerCheckerRequest.id.desc())
+        .limit(200)
+        .all()
+    )
     return [serialize_mc(r) for r in rows]
 
 
@@ -244,50 +252,89 @@ def list_audit_events(
 
 @router.get("/reports/summary")
 def management_summary(_actor: ActorContext = Depends(get_current_actor), db: Session = Depends(get_db)):
-    shipments = db.query(Shipment).all()
-    payments = db.query(Payment).all()
-    claims = db.query(Claim).all()
-    policies = db.query(PolicyCertificate).all()
+    latest_q_id_sub = (
+        db.query(Quote.shipment_id.label("shipment_id"), func.max(Quote.id).label("max_qid"))
+        .group_by(Quote.shipment_id)
+        .subquery()
+    )
+    latest_q_sub = (
+        db.query(Quote.shipment_id.label("shipment_id"), Quote.total_premium_tzs.label("total_premium_tzs"))
+        .join(latest_q_id_sub, Quote.id == latest_q_id_sub.c.max_qid)
+        .subquery()
+    )
 
-    by_status: dict[str, int] = {}
+    status_rows = (
+        db.query(Shipment.status, func.count(Shipment.id))
+        .group_by(Shipment.status)
+        .all()
+    )
+    by_status = {status_val: int(cnt or 0) for status_val, cnt in status_rows}
+
+    product_rows = (
+        db.query(
+            Shipment.product_code,
+            func.count(Shipment.id),
+            func.coalesce(func.sum(Shipment.declared_value_tzs), 0.0),
+            func.coalesce(func.sum(latest_q_sub.c.total_premium_tzs), 0.0),
+        )
+        .outerjoin(latest_q_sub, Shipment.id == latest_q_sub.c.shipment_id)
+        .group_by(Shipment.product_code)
+        .all()
+    )
     by_product: dict[str, dict] = {}
+    shipment_count = 0
     total_declared = 0.0
     total_quoted_premium = 0.0
+    for prod_code, cnt, dec_sum, prem_sum in product_rows:
+        c_int = int(cnt or 0)
+        d_val = float(dec_sum or 0.0)
+        p_val = float(prem_sum or 0.0)
+        shipment_count += c_int
+        total_declared += d_val
+        total_quoted_premium += p_val
+        by_product[prod_code] = {
+            "count": c_int,
+            "declared_value_tzs": d_val,
+            "quoted_premium_tzs": p_val,
+        }
 
-    for s in shipments:
-        by_status[s.status] = by_status.get(s.status, 0) + 1
-        total_declared += float(s.declared_value_tzs)
-        prem = float(s.quotes[0].total_premium_tzs) if s.quotes else 0.0
-        total_quoted_premium += prem
-        bucket = by_product.setdefault(
-            s.product_code, {"count": 0, "declared_value_tzs": 0.0, "quoted_premium_tzs": 0.0}
-        )
-        bucket["count"] += 1
-        bucket["declared_value_tzs"] += float(s.declared_value_tzs)
-        bucket["quoted_premium_tzs"] += prem
+    pay_rows = (
+        db.query(Payment.reconciliation_status, func.coalesce(func.sum(Payment.amount_tzs), 0.0))
+        .group_by(Payment.reconciliation_status)
+        .all()
+    )
+    pay_map = {st: float(amt or 0.0) for st, amt in pay_rows}
+    reconciled_premium = pay_map.get("Reconciled", 0.0)
+    pending_payment_total = pay_map.get("Pending", 0.0)
 
-    reconciled_premium = sum(
-        float(p.amount_tzs) for p in payments if p.reconciliation_status == "Reconciled"
+    active_policies = (
+        db.query(func.count(PolicyCertificate.id))
+        .filter(PolicyCertificate.status == "Active")
+        .scalar()
+        or 0
     )
-    pending_payment_total = sum(
-        float(p.amount_tzs) for p in payments if p.reconciliation_status == "Pending"
+    claims_count_val, claims_reserve_val = db.query(
+        func.count(Claim.id), func.coalesce(func.sum(Claim.reserve_tzs), 0.0)
+    ).one()
+    pending_mc = (
+        db.query(func.count(MakerCheckerRequest.id))
+        .filter(MakerCheckerRequest.status == "Pending")
+        .scalar()
+        or 0
     )
-    active_policies = sum(1 for pol in policies if pol.status == "Active")
-    claims_reserve = sum(float(c.reserve_tzs) for c in claims)
-    pending_mc = db.query(MakerCheckerRequest).filter(MakerCheckerRequest.status == "Pending").count()
 
     return {
-        "shipment_count": len(shipments),
+        "shipment_count": shipment_count,
         "by_status": by_status,
         "by_product": by_product,
         "total_declared_value_tzs": round(total_declared, 2),
         "total_quoted_premium_tzs": round(total_quoted_premium, 2),
         "reconciled_premium_tzs": round(reconciled_premium, 2),
         "pending_payment_tzs": round(pending_payment_total, 2),
-        "active_policies_count": active_policies,
-        "claims_count": len(claims),
-        "claims_reserve_tzs": round(claims_reserve, 2),
-        "pending_maker_checker_count": pending_mc,
+        "active_policies_count": int(active_policies),
+        "claims_count": int(claims_count_val or 0),
+        "claims_reserve_tzs": round(float(claims_reserve_val or 0.0), 2),
+        "pending_maker_checker_count": int(pending_mc),
     }
 
 
@@ -306,7 +353,12 @@ def export_shipments_csv(
     ),
     db: Session = Depends(get_db),
 ):
-    shipments = db.query(Shipment).order_by(Shipment.id.desc()).all()
+    shipments = (
+        db.query(Shipment)
+        .options(*shipment_eager_options())
+        .order_by(Shipment.id.desc())
+        .all()
+    )
     buf = io.StringIO()
     writer = csv.writer(buf, lineterminator="\n")
     writer.writerow(

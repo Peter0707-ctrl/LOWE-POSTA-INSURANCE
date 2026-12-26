@@ -4,20 +4,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.core.config import UPLOADS_DIR
 from app.core.deps import ActorContext, get_current_actor, require_roles, require_user_roles
 from app.core.file_validation import read_upload_limited, validate_claim_evidence_upload
 from app.db.database import get_db
+from app.db.queries import claim_eager_options
 from app.models.entities import Claim, ClaimDocument, PolicyCertificate, Shipment
 from app.schemas.schemas import ClaimNoticeRequest, ClaimOut, ClaimUpdateRequest
 from app.services.audit import log_audit
 from app.services.sequence import generate_claim_no
 from app.services.serializers import serialize_claim
+from app.services.storage import load_object, save_object
 
 
 router = APIRouter(prefix="/api/v1/claims", tags=["Claims Management"])
@@ -111,7 +111,13 @@ def list_claims(
     _actor: ActorContext = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ):
-    rows = db.query(Claim).order_by(Claim.id.desc()).limit(250).all()
+    rows = (
+        db.query(Claim)
+        .options(*claim_eager_options())
+        .order_by(Claim.id.desc())
+        .limit(250)
+        .all()
+    )
     return [serialize_claim(c) for c in rows]
 
 
@@ -181,13 +187,12 @@ async def upload_claim_document(
 
     safe_name = _safe_filename(file.filename or "evidence.bin")
     stored_name = f"{claim.claim_no}_{uuid.uuid4().hex[:8]}_{safe_name}"
-    dest = UPLOADS_DIR / stored_name
-    dest.write_bytes(content)
+    stored_path = save_object("claim_documents", stored_name, content, file.content_type)
 
     doc = ClaimDocument(
         claim_id=claim.id,
         filename=safe_name,
-        stored_path=str(dest),
+        stored_path=stored_path,
         content_type=file.content_type,
         size_bytes=len(content),
         uploaded_by_id=actor.actor_id,
@@ -218,18 +223,19 @@ def download_claim_document(
         .filter(ClaimDocument.claim_id == claim_id, ClaimDocument.id == doc_id)
         .first()
     )
-    uploads_root = UPLOADS_DIR.resolve()
     if not doc:
         raise HTTPException(status_code=404, detail="Claim document not found")
-    doc_path = Path(doc.stored_path).resolve()
-    if not doc_path.is_relative_to(uploads_root) or not doc_path.exists() or not doc_path.is_file():
+    raw = load_object("claim_documents", doc.stored_path)
+    if raw is None:
         raise HTTPException(status_code=404, detail="Claim document not found")
-    return FileResponse(
-        doc_path,
-        filename=Path(doc.filename).name,
+    safe_dl = Path(doc.filename).name.replace('"', "")
+    return Response(
+        content=raw,
         media_type="application/octet-stream",
         headers={
+            "Content-Disposition": f'attachment; filename="{safe_dl}"',
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "sandbox",
+            "Cache-Control": "no-store, private",
         },
     )

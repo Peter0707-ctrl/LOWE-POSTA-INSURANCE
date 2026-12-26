@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import ActorContext, get_current_actor, require_roles, require_user_roles
 from app.db.database import get_db
+from app.db.queries import payment_eager_options, policy_eager_options
 from app.models.entities import Payment, PolicyCertificate, Shipment
 from app.schemas.schemas import (
     CertificateIssueRequest,
@@ -137,7 +138,7 @@ async def azampay_webhook_callback(
     if not external_id:
         raise HTTPException(status_code=400, detail="Invalid request.")
 
-    payment = db.query(Payment).filter(Payment.payment_ref == external_id).first()
+    payment = db.query(Payment).filter(Payment.payment_ref == external_id).with_for_update().first()
     if not payment:
         return {"status": "received"}
 
@@ -178,7 +179,13 @@ def list_payments(
     ),
     db: Session = Depends(get_db),
 ):
-    rows = db.query(Payment).order_by(Payment.id.desc()).limit(250).all()
+    rows = (
+        db.query(Payment)
+        .options(*payment_eager_options())
+        .order_by(Payment.id.desc())
+        .limit(250)
+        .all()
+    )
     return [serialize_payment(p) for p in rows]
 
 
@@ -245,7 +252,7 @@ def reconcile_payment(
     actor: ActorContext = Depends(require_user_roles("finance", "lowe_admin", "super_admin", "sys_admin")),
     db: Session = Depends(get_db),
 ):
-    payment = db.query(Payment).filter(Payment.id == payment_id).first()
+    payment = db.query(Payment).filter(Payment.id == payment_id).with_for_update().first()
     if not payment:
         raise HTTPException(status_code=404, detail="Payment not found")
     if payment.reconciliation_status != "Pending":
@@ -310,7 +317,13 @@ def list_policies(
     _actor: ActorContext = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ):
-    rows = db.query(PolicyCertificate).order_by(PolicyCertificate.id.desc()).limit(250).all()
+    rows = (
+        db.query(PolicyCertificate)
+        .options(*policy_eager_options())
+        .order_by(PolicyCertificate.id.desc())
+        .limit(250)
+        .all()
+    )
     return [serialize_policy(p) for p in rows]
 
 

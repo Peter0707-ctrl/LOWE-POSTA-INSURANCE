@@ -16,6 +16,7 @@ import { CameraIcon, DocumentIcon, DownloadIcon, PlusIcon, ShieldIcon, XIcon } f
 import { useNotify } from '../components/NotificationProvider'
 import { PaginationBar } from '../components/PaginationBar'
 import { ALL_POSTA_BRANCHES } from '../data/postaBranches'
+import { useLiveQuoteEstimate } from '../hooks/useQuoteEstimator'
 import { Lang, t } from '../i18n/translations'
 
 interface Props {
@@ -74,17 +75,18 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
   const [contractAccepted, setContractAccepted] = useState(true)
   const [consent, setConsent] = useState(true)
 
-  const [liveQuote, setLiveQuote] = useState<{
-    product_code: string
-    plan_code: string
-    base_rate: number
-    loading_rate: number
-    total_premium_tzs: number
-    risk_class: string
-    referral_flags: string[]
-    excess_terms: string
-    min_premium_applied: boolean
-  } | null>(null)
+  const liveQuote = useLiveQuoteEstimate({
+    enabled: showCreateModal,
+    product_code: productCode || null,
+    plan_code: planCode,
+    shipment_type: shipType,
+    territory,
+    commodity,
+    item_count: Math.max(1, Number(itemCount) || 1),
+    declared_value_tzs: Number(declaredValue) || 0,
+    sender_name: senderName || undefined,
+    destination: destination || undefined,
+  })
 
   const [certModal, setCertModal] = useState<{ policy: PolicyOut; shipment: ShipmentDetail } | null>(null)
   const [qrModal, setQrModal] = useState<{
@@ -115,31 +117,6 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
     loadData()
   }, [])
 
-  useEffect(() => {
-    const val = Number(declaredValue)
-    if (!showCreateModal || !val || val <= 0) {
-      setLiveQuote(null)
-      return
-    }
-    const timer = setTimeout(() => {
-      api
-        .estimateQuote({
-          product_code: productCode || null,
-          plan_code: planCode,
-          shipment_type: shipType,
-          territory,
-          commodity,
-          item_count: Math.max(1, Number(itemCount) || 1),
-          declared_value_tzs: val,
-          sender_name: senderName || undefined,
-          destination: destination || undefined,
-        })
-        .then(setLiveQuote)
-        .catch(() => setLiveQuote(null))
-    }, 200)
-    return () => clearTimeout(timer)
-  }, [showCreateModal, declaredValue, shipType, itemCount, territory, commodity, productCode, planCode, senderName, destination])
-
   const resetForm = () => {
     setTracking('')
     setProductCode('')
@@ -158,7 +135,6 @@ export const PostaPortal: React.FC<Props> = ({ lang, userBranch, onOpenCustomerH
     setPackagingNotes('')
     setDescription('')
     setDispatchPhoto(null)
-    setLiveQuote(null)
   }
 
   const handleSubmitShipment = async (e: React.FormEvent) => {

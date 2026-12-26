@@ -20,6 +20,7 @@ import { CertificateModal } from '../components/CertificateModal'
 import { DocumentIcon, DownloadIcon, PlusIcon, PrintIcon, ShieldIcon, XIcon } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
 import { PaginationBar } from '../components/PaginationBar'
+import { SettlementPanel } from '../components/portal/SettlementPanel'
 import { rbac } from '../config/rbac'
 import { Lang, t } from '../i18n/translations'
 
@@ -581,6 +582,13 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
                   <option value="Issued">Issued</option>
                   <option value="Declined">Declined</option>
                 </select>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => void loadAll()}
+                >
+                  Refresh
+                </button>
               </div>
             </div>
 
@@ -1260,92 +1268,26 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
             </div>
           )}
 
-          {settlement && (
-            <div className="card section">
-              <div className="card-header">
-                <h2>Premium Allocation &amp; Settlement Statement (LÖWE × POSTA)</h2>
-                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <input
-                    type="date"
-                    style={{ width: 145 }}
-                    value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
-                  />
-                  <input
-                    type="date"
-                    style={{ width: 145 }}
-                    value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
-                  />
-                  <button className="btn btn-outline btn-sm" onClick={handleFilterSettlement}>
-                    Filter
-                  </button>
-                  <button
-                    className="btn btn-secondary btn-sm"
-                    onClick={handleDownloadSettlementCsv}
-                  >
-                    <DownloadIcon size={13} /> Settlement CSV
-                  </button>
-                  <button
-                    className="btn btn-primary btn-sm"
-                    onClick={handleDownloadSettlementPdf}
-                  >
-                    <DownloadIcon size={13} /> Statement PDF
-                  </button>
-                </div>
-              </div>
-
-              <div className="kpi-grid" style={{ marginBottom: 14 }}>
-                <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">LÖWE Claims Reserve ({settlement.split_config.claims_reserve_pct}%)</div>
-                  <div className="kpi-num" style={{ fontSize: 21 }}>
-                    TZS {fmtTzs(settlement.summary.claims_reserve_total_tzs)}
-                  </div>
-                </div>
-                <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">LÖWE Operations ({settlement.split_config.lowe_share_pct}%)</div>
-                  <div className="kpi-num" style={{ fontSize: 21 }}>
-                    TZS {fmtTzs(settlement.summary.lowe_commission_tzs)}
-                  </div>
-                </div>
-                <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">POSTA Partner Share ({settlement.split_config.posta_share_pct}%)</div>
-                  <div className="kpi-num" style={{ fontSize: 21 }}>
-                    TZS {fmtTzs(settlement.summary.posta_distribution_share_tzs)}
-                  </div>
-                </div>
-                <div className="kpi-card" style={{ background: 'var(--surface-alt)', boxShadow: 'none' }}>
-                  <div className="kpi-label">Taxes &amp; Levies</div>
-                  <div className="kpi-num" style={{ fontSize: 21 }}>
-                    TZS {fmtTzs(settlement.summary.total_taxes_levies_tzs)}
-                  </div>
-                </div>
-              </div>
-
-              {rbac.canReconcilePayment(user.role) && (
-                <form
-                  onSubmit={handleSaveSplit}
-                  style={{ display: 'flex', gap: 10, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 14 }}
-                >
-                  <div className="field" style={{ width: 140 }}>
-                    <label>LÖWE Reserve (%)</label>
-                    <input type="number" step="0.5" value={reservePct} onChange={(e) => setReservePct(e.target.value)} />
-                  </div>
-                  <div className="field" style={{ width: 130 }}>
-                    <label>LÖWE Ops (%)</label>
-                    <input type="number" step="0.5" value={lowePct} onChange={(e) => setLowePct(e.target.value)} />
-                  </div>
-                  <div className="field" style={{ width: 120 }}>
-                    <label>POSTA (%)</label>
-                    <input type="number" step="0.5" value={postaPct} onChange={(e) => setPostaPct(e.target.value)} />
-                  </div>
-                  <button className="btn btn-outline btn-sm" type="submit">
-                    Update Allocation
-                  </button>
-                </form>
-              )}
-            </div>
-          )}
+          <SettlementPanel
+            settlement={settlement}
+            isSw={lang === 'sw'}
+            fromDate={fromDate}
+            toDate={toDate}
+            onFromDateChange={setFromDate}
+            onToDateChange={setToDate}
+            onFilter={handleFilterSettlement}
+            onDownloadCsv={handleDownloadSettlementCsv}
+            onDownloadPdf={handleDownloadSettlementPdf}
+            canEditSplit={rbac.canReconcilePayment(user.role)}
+            reservePct={reservePct}
+            lowePct={lowePct}
+            postaPct={postaPct}
+            onReservePctChange={setReservePct}
+            onLowePctChange={setLowePct}
+            onPostaPctChange={setPostaPct}
+            onSaveSplit={handleSaveSplit}
+            variant="embedded"
+          />
 
           {analytics && analytics.branches.length > 0 && (
             <div className="card section">

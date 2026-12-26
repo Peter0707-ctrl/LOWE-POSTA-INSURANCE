@@ -356,7 +356,8 @@ def render_certificate_pdf_bytes(policy: PolicyCertificate, shipment: Shipment) 
     c.save()
     pdf_bytes = buf.getvalue()
 
-    # Cache PDF copy in local document store
-    out_path = CERTIFICATES_DIR / f"{policy.policy_no}.pdf"
-    out_path.write_bytes(pdf_bytes)
+    # Persist certificate PDF to R2/object store (with safe local fallback)
+    from app.services.storage import save_object
+
+    save_object("certificates", f"{policy.policy_no}.pdf", pdf_bytes, "application/pdf")
     return pdf_bytes

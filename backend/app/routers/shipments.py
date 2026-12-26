@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.deps import ActorContext, get_current_actor, require_roles, require_user_roles
 from app.core.security import verify_webhook_signature
 from app.db.database import get_db
+from app.db.queries import get_shipment_hydrated, shipment_eager_options
 from app.models.entities import (
     ApiClient,
     CustomerParty,
@@ -276,8 +277,7 @@ def create_shipment(
         },
     )
     db.commit()
-    db.refresh(shipment)
-    return serialize_shipment(shipment)
+    return serialize_shipment(get_shipment_hydrated(db, shipment.id) or shipment)
 
 
 @router.get("/shipments", response_model=List[ShipmentDetailOut])
@@ -289,7 +289,7 @@ def list_shipments(
     _actor: ActorContext = Depends(get_current_actor),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Shipment)
+    query = db.query(Shipment).options(*shipment_eager_options())
     if status_filter:
         query = query.filter(Shipment.status == status_filter)
     if territory:
@@ -320,6 +320,7 @@ def get_shipment(
     key = tracking_or_ref.strip()
     shipment = (
         db.query(Shipment)
+        .options(*shipment_eager_options())
         .filter(
             or_(
                 Shipment.posta_tracking_id.ilike(key),
@@ -329,7 +330,12 @@ def get_shipment(
         .first()
     )
     if not shipment and key.isdigit():
-        shipment = db.query(Shipment).filter(Shipment.id == int(key)).first()
+        shipment = (
+            db.query(Shipment)
+            .options(*shipment_eager_options())
+            .filter(Shipment.id == int(key))
+            .first()
+        )
     if not shipment:
         raise HTTPException(status_code=404, detail="Shipment not found")
     return serialize_shipment(shipment)
@@ -421,8 +427,7 @@ def record_underwriting_decision(
         },
     )
     db.commit()
-    db.refresh(shipment)
-    return serialize_shipment(shipment)
+    return serialize_shipment(get_shipment_hydrated(db, shipment.id) or shipment)
 
 
 @router.post("/cover-requests/{ref_or_id}/confirm", response_model=ShipmentDetailOut)
@@ -492,8 +497,7 @@ def confirm_cover_request(
         issue_certificate(db, shipment=shipment, actor=actor)
 
     db.commit()
-    db.refresh(shipment)
-    return serialize_shipment(shipment)
+    return serialize_shipment(get_shipment_hydrated(db, shipment.id) or shipment)
 
 
 @router.post("/webhooks/shipment-events")

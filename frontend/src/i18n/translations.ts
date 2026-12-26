@@ -263,7 +263,7 @@ export const TRANSLATIONS: Record<Lang, Record<string, string>> = {
 
 export function getTimeSalutation(lang: Lang, fullName?: string): string {
   const hour = new Date().getHours()
-  let key = 'salutation_evening'
+  let key: string
   if (hour >= 5 && hour < 12) key = 'salutation_morning'
   else if (hour >= 12 && hour < 17) key = 'salutation_afternoon'
   else if (hour >= 17 && hour < 22) key = 'salutation_evening'

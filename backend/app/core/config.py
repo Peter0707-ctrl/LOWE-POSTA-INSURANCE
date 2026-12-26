@@ -74,11 +74,35 @@ class Settings(BaseSettings):
     HANDOVER_OTP_TTL_MINUTES: int = 30
     CLAIM_VERIFY_LINK_TTL_HOURS: int = 72
 
+    # Cloudflare R2 Object Storage (S3-compatible; replaces local ephemeral container disk)
+    R2_ENDPOINT: str = ""
+    R2_BUCKET: str = ""
+    R2_ACCESS_KEY_ID: str = ""
+    R2_SECRET_ACCESS_KEY: str = ""
+
+    # SMS Gateway Configuration (Beem Africa / NextSMS — strictly server-side credentials)
+    SMS_ENABLED: bool = False
+    SMS_PROVIDER: str = "beem_africa_ready"
+    BEEM_API_KEY: str = ""
+    BEEM_SECRET_KEY: str = ""
+    BEEM_SENDER_ID: str = "LOWE"
+    NEXTSMS_USERNAME: str = ""
+    NEXTSMS_PASSWORD: str = ""
+    NEXTSMS_SENDER_ID: str = "LOWE"
+
+    # Observability & Startup Migrations
+    SENTRY_DSN: str = ""
+    RUN_DB_MIGRATIONS_ON_STARTUP: bool = True
+
     CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000"
 
     @property
     def is_production(self) -> bool:
         return self.ENVIRONMENT.strip().lower() == "production"
+
+    @property
+    def is_testing(self) -> bool:
+        return self.ENVIRONMENT.strip().lower() in {"test", "testing"}
 
 
 settings = Settings()

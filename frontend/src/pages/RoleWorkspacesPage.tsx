@@ -20,12 +20,13 @@ import {
   CameraIcon,
   CheckCircleIcon,
   DownloadIcon,
-  PrintIcon,
   QrCodeIcon,
   ShieldIcon,
 } from '../components/Icons'
 import { useNotify } from '../components/NotificationProvider'
+import { SettlementPanel } from '../components/portal/SettlementPanel'
 import { rbac } from '../config/rbac'
+import { useMultiPlanQuotes } from '../hooks/useQuoteEstimator'
 import { Lang } from '../i18n/translations'
 import { NavSection } from './DashboardView'
 
@@ -56,23 +57,6 @@ const COMMODITIES = [
   'Special / Restricted',
   'Other',
 ]
-
-interface QuoteEstimateResult {
-  product_code: string
-  plan_code: string
-  base_rate: number
-  loading_rate: number
-  plan_rate: number
-  net_premium_tzs: number
-  min_premium_applied: boolean
-  vat_tzs: number
-  stamp_duty_tzs: number
-  levy_tzs: number
-  total_premium_tzs: number
-  risk_class: string
-  referral_flags: string[]
-  excess_terms: string
-}
 
 export const RoleWorkspacesPage: React.FC<Props> = ({
   lang,
@@ -110,8 +94,16 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   const [qCommodity, setQCommodity] = useState('Electronics')
   const [qValue, setQValue] = useState('2500000')
   const [qDest, setQDest] = useState('Arusha')
-  const [qResults, setQResults] = useState<Record<string, QuoteEstimateResult>>({})
-  const [qLoading, setQLoading] = useState(false)
+  const { qResults, qLoading } = useMultiPlanQuotes({
+    enabled: section === 'quote_calc',
+    shipment_type: qType,
+    territory: qTerritory,
+    commodity: qCommodity,
+    item_count: Math.max(1, Number(qCount) || 1),
+    declared_value_tzs: Number(qValue) || 0,
+    destination: qDest || undefined,
+    onError: (err) => notifyError(err, { title: isSw ? 'Hesabu Imeshindikana' : 'Quote Calculation Failed' }),
+  })
 
   // Policies filter & modal
   const [polSearch, setPolSearch] = useState('')
@@ -163,45 +155,6 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   useEffect(() => {
     loadSectionData()
   }, [section, user.username])
-
-  // Auto-calculate all 3 plans whenever Quote Calculator inputs change
-  useEffect(() => {
-    if (section !== 'quote_calc') return
-    const val = Number(qValue)
-    if (!val || val <= 0) {
-      setQResults({})
-      return
-    }
-    setQLoading(true)
-    const timer = window.setTimeout(async () => {
-      try {
-        const planCodes = ['STANDARD', 'COMPREHENSIVE', 'FRAGILE_SHIELD'] as const
-        const responses = await Promise.all(
-          planCodes.map((pc) =>
-            api.estimateQuote({
-              plan_code: pc,
-              shipment_type: qType,
-              territory: qTerritory,
-              commodity: qCommodity,
-              item_count: Math.max(1, Number(qCount) || 1),
-              declared_value_tzs: val,
-              destination: qDest || undefined,
-            })
-          )
-        )
-        const next: Record<string, QuoteEstimateResult> = {}
-        planCodes.forEach((pc, idx) => {
-          next[pc] = responses[idx]
-        })
-        setQResults(next)
-      } catch (err) {
-        notifyError(err, { title: isSw ? 'Hesabu Imeshindikana' : 'Quote Calculation Failed' })
-      } finally {
-        setQLoading(false)
-      }
-    }, 220)
-    return () => window.clearTimeout(timer)
-  }, [section, qType, qCount, qTerritory, qCommodity, qValue, qDest])
 
   // Actions
   const handleMarkMilestone = async (s: ShipmentDetail, statusNext: string) => {
@@ -880,123 +833,26 @@ export const RoleWorkspacesPage: React.FC<Props> = ({
   if (section === 'settlement') {
     const canEditSplit = ['finance', 'lowe_admin', 'super_admin', 'sys_admin'].includes(user.role)
     return (
-      <div>
-        <div className="toolbar-row">
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <input type="date" style={{ width: 150 }} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-            <input type="date" style={{ width: 150 }} value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            <button className="btn btn-outline btn-sm" onClick={handleFilterSettlement}>
-              {isSw ? 'Chuja Tarehe' : 'Filter Range'}
-            </button>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn btn-secondary btn-sm" onClick={handleDownloadSettlementCsv}>
-              <DownloadIcon size={13} /> Settlement CSV
-            </button>
-            <button className="btn btn-primary btn-sm" onClick={handleDownloadSettlementPdf}>
-              <DownloadIcon size={13} /> Statement PDF
-            </button>
-            <button className="btn btn-outline btn-sm" onClick={() => window.print()}>
-              <PrintIcon size={13} /> {isSw ? 'Chapisha' : 'Print'}
-            </button>
-          </div>
-        </div>
-
-        {settlement && (
-          <>
-            <div className="kpi-grid section">
-              <div className="kpi-card">
-                <div className="kpi-label">LÖWE Claims Reserve ({settlement.split_config.claims_reserve_pct}%)</div>
-                <div className="kpi-num">{fmtTzs(settlement.summary.claims_reserve_total_tzs)}</div>
-                <div className="kpi-sub">Direct Claims Payout Pool (TZS)</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">LÖWE Operations ({settlement.split_config.lowe_share_pct}%)</div>
-                <div className="kpi-num">{fmtTzs(settlement.summary.lowe_commission_tzs)}</div>
-                <div className="kpi-sub">Operating Revenue (TZS)</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">POSTA Partner Share ({settlement.split_config.posta_share_pct}%)</div>
-                <div className="kpi-num">{fmtTzs(settlement.summary.posta_distribution_share_tzs)}</div>
-                <div className="kpi-sub">Distribution Share (TZS)</div>
-              </div>
-              <div className="kpi-card">
-                <div className="kpi-label">{isSw ? 'Kodi & Tozo (VAT/Levy)' : 'Taxes & Levies'}</div>
-                <div className="kpi-num">{fmtTzs(settlement.summary.total_taxes_levies_tzs)}</div>
-                <div className="kpi-sub">{settlement.summary.reconciled_count} reconciled tx</div>
-              </div>
-            </div>
-
-            {canEditSplit && (
-              <div className="card section">
-                <h2>{isSw ? 'Mipangilio ya Mgawanyo wa Mapato (Lazima Iwe 100%)' : 'Premium Allocation Configuration (Must Total 100%)'}</h2>
-                <form onSubmit={handleSaveSplit} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                  <div className="field" style={{ width: 165 }}>
-                    <label>LÖWE Claims Reserve (%)</label>
-                    <input type="number" step="0.5" value={reservePct} onChange={(e) => setReservePct(e.target.value)} required />
-                  </div>
-                  <div className="field" style={{ width: 155 }}>
-                    <label>LÖWE Operations (%)</label>
-                    <input type="number" step="0.5" value={lowePct} onChange={(e) => setLowePct(e.target.value)} required />
-                  </div>
-                  <div className="field" style={{ width: 140 }}>
-                    <label>POSTA Share (%)</label>
-                    <input type="number" step="0.5" value={postaPct} onChange={(e) => setPostaPct(e.target.value)} required />
-                  </div>
-                  <button className="btn btn-primary" type="submit">
-                    {isSw ? 'Hifadhi Mgawanyo' : 'Save Allocation'}
-                  </button>
-                </form>
-              </div>
-            )}
-
-            <div className="card">
-              <h2>{isSw ? 'Mchanganuo wa Malipo Yaliyohakikiwa' : 'Itemized Reconciled Settlement Ledger'}</h2>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Payment / Policy</th>
-                      <th>Branch / Product</th>
-                      <th>Reconciled (TZS)</th>
-                      <th>Net Basis</th>
-                      <th>LÖWE Reserve</th>
-                      <th>LÖWE Ops</th>
-                      <th>POSTA</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {settlement.items.map((it) => (
-                      <tr key={it.payment_ref}>
-                        <td className="mono">
-                          <strong>{it.payment_ref}</strong>
-                          <div className="muted">{it.policy_no}</div>
-                        </td>
-                        <td>
-                          {it.branch_name}
-                          <div className="muted mono">{it.product_code}</div>
-                        </td>
-                        <td className="mono">{fmtTzs(it.amount_tzs)}</td>
-                        <td className="mono">{fmtTzs(it.net_premium_basis_tzs)}</td>
-                        <td className="mono">{fmtTzs(it.claims_reserve_tzs)}</td>
-                        <td className="mono">{fmtTzs(it.lowe_commission_tzs)}</td>
-                        <td className="mono">{fmtTzs(it.posta_share_tzs)}</td>
-                      </tr>
-                    ))}
-                    {settlement.items.length === 0 && (
-                      <tr>
-                        <td colSpan={7} className="muted">
-                          {isSw ? 'Hakuna malipo yaliyohakikiwa kwenye kipindi hiki.' : 'No reconciled payments in this date range.'}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
+      <SettlementPanel
+        settlement={settlement}
+        isSw={isSw}
+        fromDate={fromDate}
+        toDate={toDate}
+        onFromDateChange={setFromDate}
+        onToDateChange={setToDate}
+        onFilter={handleFilterSettlement}
+        onDownloadCsv={handleDownloadSettlementCsv}
+        onDownloadPdf={handleDownloadSettlementPdf}
+        canEditSplit={canEditSplit}
+        reservePct={reservePct}
+        lowePct={lowePct}
+        postaPct={postaPct}
+        onReservePctChange={setReservePct}
+        onLowePctChange={setLowePct}
+        onPostaPctChange={setPostaPct}
+        onSaveSplit={handleSaveSplit}
+        variant="workspace"
+      />
     )
   }
 

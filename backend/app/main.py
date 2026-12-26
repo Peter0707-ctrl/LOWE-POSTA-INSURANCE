@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -14,91 +14,34 @@ from fastapi.responses import JSONResponse, Response
 logger = logging.getLogger("lipcams.app")
 
 from app.core.config import settings
+from app.core.deps import ActorContext, require_user_roles
+from app.core.observability import configure_logging, init_sentry_if_configured
 from app.core.security_middleware import security_headers_and_rate_limit_middleware
 from app.db.database import Base, SessionLocal, engine
+from app.db.migrations import get_current_alembic_revision, run_startup_migrations, run_with_seed_lock
 from app.db.seed import seed_database
-from app.routers import admin_reports, auth, claims, handover, integrations, payments_policies, shipments, users
+from app.services.storage import r2_enabled
+from app.routers import admin_reports, auth, claims, handover, handover_media, integrations, payments_policies, shipments, users
 
-
-from sqlalchemy import inspect as sa_inspect, text
+configure_logging()
+init_sentry_if_configured()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    # Cross-database additive column guard (SQLite + PostgreSQL)
-    insp = sa_inspect(engine)
-    if insp.has_table("users"):
-        u_cols = {c["name"] for c in insp.get_columns("users")}
-        if "is_primary_admin" not in u_cols:
-            with engine.begin() as conn:
-                conn.execute(text("ALTER TABLE users ADD COLUMN is_primary_admin BOOLEAN NOT NULL DEFAULT FALSE"))
-    # Safe additive column migration for existing local SQLite databases
-    if settings.DATABASE_URL.startswith("sqlite"):
-        with engine.begin() as conn:
-            cols = [row[1] for row in conn.execute(text("PRAGMA table_info(users)")).fetchall()]
-            if "avatar_url" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN avatar_url VARCHAR(255)"))
-            if "failed_login_attempts" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN failed_login_attempts INTEGER NOT NULL DEFAULT 0"))
-            if "locked_until" not in cols:
-                conn.execute(text("ALTER TABLE users ADD COLUMN locked_until DATETIME"))
-            s_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(shipments)")).fetchall()]
-            if "item_count" not in s_cols:
-                conn.execute(text("ALTER TABLE shipments ADD COLUMN item_count INTEGER NOT NULL DEFAULT 1"))
-            if "plan_code" not in s_cols:
-                conn.execute(text("ALTER TABLE shipments ADD COLUMN plan_code VARCHAR(30) NOT NULL DEFAULT 'STANDARD'"))
-            if "contract_accepted" not in s_cols:
-                conn.execute(text("ALTER TABLE shipments ADD COLUMN contract_accepted BOOLEAN NOT NULL DEFAULT 1"))
-            if "contract_version" not in s_cols:
-                conn.execute(
-                    text("ALTER TABLE shipments ADD COLUMN contract_version VARCHAR(60) NOT NULL DEFAULT 'LIPCAMS-CONTRACT-v1.0'")
-                )
-            if "contract_accepted_at" not in s_cols:
-                conn.execute(text("ALTER TABLE shipments ADD COLUMN contract_accepted_at DATETIME"))
-            if "delivery_status" not in s_cols:
-                conn.execute(text("ALTER TABLE shipments ADD COLUMN delivery_status VARCHAR(30) NOT NULL DEFAULT 'BOOKED'"))
-            h_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(delivery_handovers)")).fetchall()]
-            if h_cols:
-                if "receiver_id_number" not in h_cols:
-                    conn.execute(text("ALTER TABLE delivery_handovers ADD COLUMN receiver_id_number VARCHAR(80)"))
-                if "handover_mode" not in h_cols:
-                    conn.execute(
-                        text("ALTER TABLE delivery_handovers ADD COLUMN handover_mode VARCHAR(30) NOT NULL DEFAULT 'CUSTOMER_QR'")
-                    )
-                if "assisted_by_name" not in h_cols:
-                    conn.execute(text("ALTER TABLE delivery_handovers ADD COLUMN assisted_by_name VARCHAR(150)"))
-                if "failed_attempts" not in h_cols:
-                    conn.execute(
-                        text("ALTER TABLE delivery_handovers ADD COLUMN failed_attempts INTEGER NOT NULL DEFAULT 0")
-                    )
-            us_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(user_sessions)")).fetchall()]
-            if us_cols and "session_id" not in us_cols:
-                conn.execute(text("DROP TABLE user_sessions"))
-            # Migrate any previously seeded insurer labels & default revenue split to LÖWE direct risk carrier model
-            p_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(policy_certificates)")).fetchall()]
-            if p_cols:
-                conn.execute(
-                    text(
-                        "UPDATE policy_certificates SET insurer_name = :ins "
-                        "WHERE insurer_name LIKE '%NIC%' OR insurer_name LIKE '%National Insurance%'"
-                    ),
-                    {"ins": settings.PRINCIPAL_INSURER_NAME},
-                )
-            cc_cols = [row[1] for row in conn.execute(text("PRAGMA table_info(commission_configs)")).fetchall()]
-            if cc_cols:
-                conn.execute(
-                    text(
-                        "UPDATE commission_configs SET nic_share_rate = 0.70, lowe_share_rate = 0.20, posta_share_rate = 0.10 "
-                        "WHERE updated_by_name LIKE 'System Default%' AND ABS(nic_share_rate - 0.75) < 0.001"
-                    )
-                )
-    Base.metadata.create_all(bind=engine)
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
+    if settings.RUN_DB_MIGRATIONS_ON_STARTUP:
+        run_startup_migrations(engine)
+    else:
+        Base.metadata.create_all(bind=engine)
+
+    def _run_seed() -> None:
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
+
+    run_with_seed_lock(engine, _run_seed)
     if settings.is_production:
         if "change-in-production" in settings.SECRET_KEY or len(settings.SECRET_KEY.strip()) < 32:
             logger.critical("FATAL: Production SECRET_KEY is missing, weak, or using default placeholder.")
@@ -201,9 +144,40 @@ def health():
     }
 
 
+@app.get("/api/v1/health/deep")
+def deep_health(
+    _actor: ActorContext = Depends(require_user_roles("lowe_admin", "super_admin", "sys_admin")),
+):
+    """Authenticated platform diagnostics for authorized administrators."""
+    import time as _time
+    from sqlalchemy import text as _text
+
+    t0 = _time.perf_counter()
+    db_ok = False
+    rev = None
+    try:
+        with engine.connect() as conn:
+            conn.execute(_text("SELECT 1"))
+            db_ok = True
+            rev = get_current_alembic_revision(conn)
+    except Exception:
+        db_ok = False
+    db_latency_ms = round((_time.perf_counter() - t0) * 1000, 2)
+    return {
+        "status": "ok" if db_ok else "degraded",
+        "db_ok": db_ok,
+        "db_latency_ms": db_latency_ms,
+        "alembic_revision": rev or "unknown",
+        "object_storage": "remote" if r2_enabled() else "local",
+        "sms_dispatch": "enabled" if settings.SMS_ENABLED else "preview",
+        "tracing_ready": True,
+    }
+
+
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(handover.router)
+app.include_router(handover_media.router)
 app.include_router(integrations.router)
 app.include_router(shipments.router)
 app.include_router(payments_policies.router)
