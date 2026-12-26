@@ -219,7 +219,7 @@ def require_roles(*allowed_roles: str):
         if actor.role not in allowed_set:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{actor.role}' is not authorized for this action",
+                detail="You are not authorized to perform this action.",
             )
         return actor
 
@@ -238,7 +238,7 @@ def require_user_roles(*allowed_roles: str):
         if user.role not in allowed_set:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{user.role}' is not authorized for this action",
+                detail="You are not authorized to perform this action.",
             )
         return ActorContext(
             actor_id=user.id,

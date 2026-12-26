@@ -521,3 +521,43 @@ def test_18_auth_bypass_edge_secret_and_turnstile_and_honeypot(sec_env):
         settings.EDGE_ORIGIN_SECRET = orig_edge
         settings.ENVIRONMENT = orig_env
         settings.TURNSTILE_SECRET = orig_ts
+
+
+def test_19_no_raw_error_details_leaked(sec_env):
+    client, _ = sec_env
+    branch_tok = _login(client, "posta_officer")
+    lowe_admin_tok = _login(client, "lowe_admin")
+
+    # 1. Forbidden response must never leak internal role slug
+    r_forbidden = client.get("/api/v1/users", headers=_auth(branch_tok))
+    assert r_forbidden.status_code == 403
+    assert "posta_branch" not in r_forbidden.text
+    assert "role '" not in r_forbidden.text.lower()
+
+    # 2. Cross-portal role error must not enumerate allowed role slugs
+    r_cross = client.post(
+        "/api/v1/users",
+        json={
+            "username": "role_leak_probe",
+            "email": "leak@example.com",
+            "full_name": "Leak Probe",
+            "password": "StrongPass!2026",
+            "role": "posta_branch",
+            "portal": "posta",
+        },
+        headers=_auth(lowe_admin_tok),
+    )
+    assert r_cross.status_code == 403
+    assert "posta_branch" not in r_cross.text
+    assert "lowe_admin" not in r_cross.text
+
+    # 3. Validation error masks Pydantic internals/field schemas
+    r_val = client.post(
+        "/api/v1/shipments",
+        json={"shipment_type": "InvalidType"},
+        headers=_auth(branch_tok),
+    )
+    assert r_val.status_code == 422
+    assert r_val.json() == {"detail": "Please review your details and try again."}
+    assert "pydantic" not in r_val.text.lower()
+    assert "value_error" not in r_val.text.lower()

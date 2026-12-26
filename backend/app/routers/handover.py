@@ -750,7 +750,10 @@ async def confirm_customer_handover(
 
     now = datetime.now(timezone.utc)
     if handover.status != "ACTIVE":
-        raise HTTPException(status_code=400, detail=f"This handover code is no longer active ({handover.status}).")
+        raise HTTPException(
+            status_code=400,
+            detail="This verification link is no longer active. Please ask POSTA counter staff for a new verification code.",
+        )
 
     if _as_utc(handover.expires_at) < now:
         handover.status = "EXPIRED"

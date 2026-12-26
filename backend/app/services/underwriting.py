@@ -473,28 +473,28 @@ def check_approval_authority(
     """Returns (allowed, denial_reason, authority_version)."""
     auth = get_effective_authority(db, user)
     if not auth:
-        return False, f"Role '{user.role}' does not hold delegated underwriting approval authority.", None
+        return False, "Your account does not have approval permission for this request.", None
 
     version = auth["version_code"]
 
     if shipment.product_code not in auth["allowed_products"]:
         return (
             False,
-            f"Product '{shipment.product_code}' is outside your delegated authority scope ({', '.join(auth['allowed_products'])}).",
+            f"Product '{shipment.product_code}' requires Senior Underwriter review.",
             version,
         )
 
     if shipment.territory not in auth["allowed_territories"]:
         return (
             False,
-            f"Territory '{shipment.territory}' is outside your delegated authority scope.",
+            "This shipment territory requires Senior Underwriter review.",
             version,
         )
 
     if shipment.declared_value_tzs > auth["max_declared_value_tzs"]:
         return (
             False,
-            f"Declared value TZS {shipment.declared_value_tzs:,.0f} exceeds your delegated authority limit of TZS {auth['max_declared_value_tzs']:,.0f}. Refer to Senior Underwriter.",
+            f"Declared value TZS {shipment.declared_value_tzs:,.0f} exceeds your approval limit of TZS {auth['max_declared_value_tzs']:,.0f}. Refer to Senior Underwriter.",
             version,
         )
 

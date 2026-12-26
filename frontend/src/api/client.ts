@@ -436,6 +436,10 @@ export function setUnauthorizedHandler(fn: ((reason: string) => void) | null): v
   unauthorizedHandler = fn
 }
 
+export function getStoredLang(): 'en' | 'sw' {
+  return localStorage.getItem('lipcams_lang') === 'sw' ? 'sw' : 'en'
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY)
 }
@@ -514,12 +518,27 @@ export function sanitizeError(err: unknown, lang: 'en' | 'sw' = 'en'): { title: 
     lower.includes('fastapi') ||
     lower.includes('httpx') ||
     lower.includes('azampay') ||
+    lower.includes('cloudflare') ||
+    lower.includes('railway') ||
+    lower.includes('bad gateway') ||
+    lower.includes('gateway time') ||
+    lower.includes('<!doctype') ||
+    lower.includes('<html') ||
     lower.includes('exception') ||
     lower.includes('jwt') ||
+    lower.includes('bearer token') ||
+    lower.includes('x-api-key') ||
+    lower.includes('delegated underwriting') ||
+    lower.includes("role '") ||
+    lower.includes('pyotp') ||
+    lower.includes('reportlab') ||
+    lower.includes('uvicorn') ||
+    lower.includes('starlette') ||
+    lower.includes('otp_locked') ||
     lower.includes('unexpected service response') ||
     lower.includes('/api/') ||
     lower.includes('cors') ||
-    /\b(status|http|error|failed)\b[^a-z0-9]*(401|403|404|422|500|502|503)\b/i.test(raw)
+    /\b(status|http|error|failed)\b[^a-z0-9]*(400|401|403|404|409|413|422|429|500|502|503|504)\b/i.test(raw)
 
   if (looksRawTechnical) {
     return {
@@ -683,7 +702,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       // ignore non-JSON body
     }
     if (res.status === 401 && token && !path.includes('/auth/login') && unauthorizedHandler) {
-      const safe = sanitizeError(new ApiError(msg, 401), 'en')
+      const safe = sanitizeError(new ApiError(msg, 401), getStoredLang())
       unauthorizedHandler(safe.message)
     }
     throw new ApiError(msg, res.status)
@@ -693,6 +712,45 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError('Unexpected service response', 0)
   }
   return res.json() as Promise<T>
+}
+
+async function downloadProtectedFile(path: string, filename: string, fallbackMessage: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new ApiError('Network offline', 0)
+  }
+  const token = getStoredToken()
+  const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
+  let res: Response
+  try {
+    res = await fetchWithTimeout(path, { headers }, 30000)
+  } catch (err) {
+    const isAbort = err instanceof DOMException && err.name === 'AbortError'
+    throw new ApiError(isAbort ? 'Request timed out' : 'Failed to fetch', 0)
+  }
+  if (!res.ok) {
+    let msg = fallbackMessage
+    try {
+      const ct = res.headers.get('content-type') || ''
+      if (ct.includes('application/json')) {
+        const err = await res.json()
+        if (typeof err.detail === 'string' && err.detail.trim()) msg = err.detail
+      }
+    } catch {
+      // ignore non-JSON body
+    }
+    if (res.status === 401 && token && unauthorizedHandler) {
+      const safe = sanitizeError(new ApiError(msg, 401), getStoredLang())
+      unauthorizedHandler(safe.message)
+    }
+    throw new ApiError(msg, res.status)
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 export const api = {
@@ -889,20 +947,12 @@ export const api = {
     })
   },
 
-  downloadParcelLabel: async (shipmentId: number, trackingId: string) => {
-    const token = getStoredToken()
-    const res = await fetch(`/api/v1/shipments/${shipmentId}/label.pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    if (!res.ok) throw new Error('Unable to generate parcel label PDF')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `LABEL-${trackingId}.pdf`
-    a.click()
-    URL.revokeObjectURL(url)
-  },
+  downloadParcelLabel: (shipmentId: number, trackingId: string) =>
+    downloadProtectedFile(
+      `/api/v1/shipments/${shipmentId}/label.pdf`,
+      `LABEL-${trackingId}.pdf`,
+      'Unable to generate parcel label PDF'
+    ),
 
   createShipment: (payload: Record<string, unknown>) =>
     request<ShipmentDetail>('/api/v1/shipments', { method: 'POST', body: JSON.stringify(payload) }),
@@ -943,20 +993,12 @@ export const api = {
   verifyPolicyPublic: (policyNo: string) =>
     request<PolicyVerificationOut>(`/api/v1/policies/${encodeURIComponent(policyNo)}`),
 
-  downloadPdf: async (policyNo: string) => {
-    const token = getStoredToken()
-    const res = await fetch(`/api/v1/policies/${encodeURIComponent(policyNo)}/pdf`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    if (!res.ok) throw new Error('Unable to download PDF certificate')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${policyNo}.pdf`
-    a.click()
-    URL.revokeObjectURL(url)
-  },
+  downloadPdf: (policyNo: string) =>
+    downloadProtectedFile(
+      `/api/v1/policies/${encodeURIComponent(policyNo)}/pdf`,
+      `${policyNo}.pdf`,
+      'Unable to download PDF certificate'
+    ),
 
   // Claims
   listClaims: () => request<ClaimOut[]>('/api/v1/claims'),
@@ -1023,41 +1065,27 @@ export const api = {
       '/api/v1/reports/commission-config',
       { method: 'PUT', body: JSON.stringify({ claims_reserve_pct, lowe_share_pct, posta_share_pct }) }
     ),
-  downloadSettlementCsv: async (from_date?: string, to_date?: string) => {
-    const token = getStoredToken()
+  downloadSettlementCsv: (from_date?: string, to_date?: string) => {
     const qs = new URLSearchParams()
     if (from_date) qs.set('from_date', from_date)
     if (to_date) qs.set('to_date', to_date)
     const suf = qs.toString() ? `?${qs.toString()}` : ''
-    const res = await fetch(`/api/v1/reports/settlement.csv${suf}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    if (!res.ok) throw new Error('Unable to export settlement CSV')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'lowe-settlement-statement.csv'
-    a.click()
-    URL.revokeObjectURL(url)
+    return downloadProtectedFile(
+      `/api/v1/reports/settlement.csv${suf}`,
+      'lowe-settlement-statement.csv',
+      'Unable to export settlement CSV'
+    )
   },
-  downloadSettlementPdf: async (from_date?: string, to_date?: string) => {
-    const token = getStoredToken()
+  downloadSettlementPdf: (from_date?: string, to_date?: string) => {
     const qs = new URLSearchParams()
     if (from_date) qs.set('from_date', from_date)
     if (to_date) qs.set('to_date', to_date)
     const suf = qs.toString() ? `?${qs.toString()}` : ''
-    const res = await fetch(`/api/v1/reports/settlement.pdf${suf}`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    if (!res.ok) throw new Error('Unable to export settlement PDF')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'lowe-settlement-statement.pdf'
-    a.click()
-    URL.revokeObjectURL(url)
+    return downloadProtectedFile(
+      `/api/v1/reports/settlement.pdf${suf}`,
+      'lowe-settlement-statement.pdf',
+      'Unable to export settlement PDF'
+    )
   },
 
   // Integrations, Webhook Simulator & TIRAMIS
@@ -1109,20 +1137,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ new_password }),
     }),
-  downloadCsv: async () => {
-    const token = getStoredToken()
-    const res = await fetch('/api/v1/reports/shipments.csv', {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    })
-    if (!res.ok) throw new Error('Unable to export CSV')
-    const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = 'lowe-shipment-register.csv'
-    a.click()
-    URL.revokeObjectURL(url)
-  },
+  downloadCsv: () =>
+    downloadProtectedFile(
+      '/api/v1/reports/shipments.csv',
+      'lowe-shipment-register.csv',
+      'Unable to export CSV'
+    ),
 }
 
 export function fmtTzs(val: number | null | undefined): string {

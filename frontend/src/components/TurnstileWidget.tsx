@@ -58,26 +58,39 @@ export const TurnstileWidget: React.FC<Props> = ({ siteKey, action, resetTrigger
   useEffect(() => {
     if (!siteKey) return
 
-    if (!document.querySelector(`script[src="${SCRIPT_SRC}"]`)) {
-      const s = document.createElement('script')
-      s.src = SCRIPT_SRC
-      s.async = true
-      s.defer = true
-      document.head.appendChild(s)
+    let script = document.querySelector(`script[src="${SCRIPT_SRC}"]`) as HTMLScriptElement | null
+    if (!script) {
+      script = document.createElement('script')
+      script.src = SCRIPT_SRC
+      script.async = true
+      script.defer = true
+      document.head.appendChild(script)
     }
+
+    const handleReady = () => {
+      if (window.turnstile?.render) {
+        renderWidget()
+      }
+    }
+    script.addEventListener('load', handleReady)
 
     if (window.turnstile?.render) {
       renderWidget()
     }
 
+    let attempts = 0
     const timer = window.setInterval(() => {
+      attempts += 1
       if (window.turnstile?.render) {
         window.clearInterval(timer)
         renderWidget()
+      } else if (attempts >= 80) {
+        window.clearInterval(timer)
       }
     }, 150)
 
     return () => {
+      script?.removeEventListener('load', handleReady)
       window.clearInterval(timer)
       if (widgetIdRef.current !== null && window.turnstile?.remove) {
         try {

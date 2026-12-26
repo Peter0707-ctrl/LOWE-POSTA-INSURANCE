@@ -107,18 +107,44 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
 
   const [certModal, setCertModal] = useState<{ policy: PolicyOut; shipment?: ShipmentDetail | null } | null>(null)
 
+  const canViewMc = [
+    'lowe_admin',
+    'super_admin',
+    'sys_admin',
+    'senior_underwriter',
+    'finance',
+    'auditor',
+    'underwriter',
+  ].includes(user.role)
+  const canViewAudit = rbac.canViewAudit(user.role)
+  const canViewSettlement = [
+    'finance',
+    'posta_admin',
+    'lowe_admin',
+    'auditor',
+    'super_admin',
+    'sys_admin',
+  ].includes(user.role)
+
   const loadAll = async () => {
     try {
-      const [sList, pList, adList, polList, cList, sum, tList, authList] = await Promise.all([
-        api.listShipments(),
-        api.listPayments(),
-        api.listPaymentAdapters(),
-        api.listPolicies(),
-        api.listClaims(),
-        api.getSummary(),
-        api.listTariffs(),
-        api.listAuthorityRules(),
-      ])
+      const [sList, pList, adList, polList, cList, sum, tList, authList, mcList, audList, anData, stData] =
+        await Promise.all([
+          api.listShipments(),
+          api.listPayments(),
+          api.listPaymentAdapters(),
+          api.listPolicies(),
+          api.listClaims(),
+          api.getSummary(),
+          api.listTariffs(),
+          api.listAuthorityRules(),
+          canViewMc ? api.listMakerChecker().catch(() => []) : Promise.resolve<MakerCheckerOut[]>([]),
+          canViewAudit ? api.listAudit().catch(() => []) : Promise.resolve<AuditEventOut[]>([]),
+          api.getAnalytics().catch(() => null),
+          canViewSettlement
+            ? api.getSettlement(fromDate || undefined, toDate || undefined).catch(() => null)
+            : Promise.resolve<SettlementReport | null>(null),
+        ])
       setShipments(sList)
       setPayments(pList)
       setAdapters(adList)
@@ -127,18 +153,15 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
       setSummary(sum)
       setTariffs(tList)
       setAuthorityRules(authList)
-      api.listMakerChecker().then(setMcQueue).catch(() => setMcQueue([]))
-      api.listAudit().then(setAuditLogs).catch(() => setAuditLogs([]))
-      api.getAnalytics().then(setAnalytics).catch(() => setAnalytics(null))
-      api
-        .getSettlement(fromDate || undefined, toDate || undefined)
-        .then((st) => {
-          setSettlement(st)
-          setReservePct(String(st.split_config.claims_reserve_pct))
-          setLowePct(String(st.split_config.lowe_share_pct))
-          setPostaPct(String(st.split_config.posta_share_pct))
-        })
-        .catch(() => setSettlement(null))
+      setMcQueue(mcList)
+      setAuditLogs(audList)
+      setAnalytics(anData)
+      setSettlement(stData)
+      if (stData) {
+        setReservePct(String(stData.split_config.claims_reserve_pct))
+        setLowePct(String(stData.split_config.lowe_share_pct))
+        setPostaPct(String(stData.split_config.posta_share_pct))
+      }
     } catch (err) {
       notifyError(err, { title: lang === 'sw' ? 'Imeshindwa Kupakia Taarifa' : 'Could Not Load Data' })
     }
@@ -146,7 +169,7 @@ export const LowePortal: React.FC<Props> = ({ lang, section, user, authority }) 
 
   useEffect(() => {
     loadAll()
-  }, [user.username, section])
+  }, [user.username])
 
   const selectedShipment = shipments.find((s) => s.id === selectedId) || null
 

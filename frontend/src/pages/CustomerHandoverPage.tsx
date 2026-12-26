@@ -96,7 +96,16 @@ export const CustomerHandoverPage: React.FC<Props> = ({ lang, token, trackingId,
           refCode: res.claim_no || info?.posta_tracking_id,
         }
       )
-      loadInfo()
+      setInfo((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: res.status,
+              delivery_status: res.delivery_status,
+              claim_no: res.claim_no ?? prev.claim_no,
+            }
+          : prev
+      )
     } catch (err) {
       notifyError(err, { title: isSw ? 'Uhakiki Umeshindikana' : 'Confirmation Failed' })
     } finally {

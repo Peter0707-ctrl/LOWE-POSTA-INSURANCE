@@ -235,7 +235,7 @@ def create_managed_user(
     if payload.role not in allowed:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Your role '{actor.role}' is only authorized to create roles: {', '.join(allowed)}.",
+            detail="You are not authorized to assign the selected role.",
         )
 
     uname = payload.username.strip().lower()

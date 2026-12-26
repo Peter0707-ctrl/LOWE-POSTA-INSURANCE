@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   api,
   AuditEventOut,
@@ -57,8 +57,13 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
 
   const isClaimsOfficer = userRole === 'claims_officer'
   const isAuditor = userRole === 'auditor'
+  const langRef = useRef(lang)
+  langRef.current = lang
+  const notifyErrorRef = useRef(notifyError)
+  notifyErrorRef.current = notifyError
 
   useEffect(() => {
+    let active = true
     Promise.all([
       api.getSummary(),
       api.listShipments(),
@@ -67,6 +72,7 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
       isAuditor ? api.listAudit().catch(() => []) : Promise.resolve<AuditEventOut[]>([]),
     ])
       .then(([sum, list, an, cl, aud]) => {
+        if (!active) return
         setSummary(sum)
         setShipments(list)
         setAnalytics(an)
@@ -74,15 +80,19 @@ export const DashboardView: React.FC<Props> = ({ lang, userName, userRole, userB
         setAuditLogs(aud)
       })
       .catch((err) => {
+        if (!active) return
         // 401 is already handled globally by the session-expiry logout flow
         if (err && typeof err === 'object' && 'status' in err && (err as { status: number }).status === 401) {
           return
         }
-        notifyError(err, {
-          title: lang === 'sw' ? 'Taarifa Hazikupatikana' : 'Could Not Load Dashboard',
+        notifyErrorRef.current(err, {
+          title: langRef.current === 'sw' ? 'Taarifa Hazikupatikana' : 'Could Not Load Dashboard',
         })
       })
-  }, [isClaimsOfficer, isAuditor, lang, notifyError])
+    return () => {
+      active = false
+    }
+  }, [isClaimsOfficer, isAuditor])
 
   const handleTrack = async (e: React.FormEvent) => {
     e.preventDefault()

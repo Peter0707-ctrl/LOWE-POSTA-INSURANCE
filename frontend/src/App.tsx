@@ -160,17 +160,23 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
     [lang, notifyWarning]
   )
 
-  // Global 401 handler (if backend revokes session after 15 min inactivity or sign-out-all)
+  const langRef = useRef<Lang>(lang)
+  langRef.current = lang
+  const forceLogoutRef = useRef(forceLocalLogout)
+  forceLogoutRef.current = forceLocalLogout
+  const isSignedIn = Boolean(user?.username)
+
+  // Global 401 handler (revoked/expired session)
   useEffect(() => {
     setUnauthorizedHandler((reason) => {
-      forceLocalLogout(reason)
+      forceLogoutRef.current(reason)
     })
     return () => setUnauthorizedHandler(null)
-  }, [forceLocalLogout])
+  }, [])
 
-  // Client-side 15-minute idle activity watcher + 60-second warning countdown
+  // Client-side idle activity watcher + 60-second warning countdown (without resetting on lang/profile updates)
   useEffect(() => {
-    if (!user) {
+    if (!isSignedIn) {
       setIdleWarningSec(null)
       return
     }
@@ -191,8 +197,8 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       if (idleMs >= IDLE_TIMEOUT_MS) {
         window.clearInterval(interval)
         api.logout().catch(() => {})
-        forceLocalLogout(
-          lang === 'sw'
+        forceLogoutRef.current(
+          langRef.current === 'sw'
             ? 'Kipindi chako kimeisha baada ya kutotumika kwa muda. Tafadhali ingia tena.'
             : 'Your session expired due to inactivity. Please sign in again.'
         )
@@ -207,7 +213,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
       window.clearInterval(interval)
       events.forEach((ev) => window.removeEventListener(ev, bumpActivity))
     }
-  }, [user, lang, forceLocalLogout])
+  }, [isSignedIn])
 
   const handleStaySignedIn = async () => {
     try {
