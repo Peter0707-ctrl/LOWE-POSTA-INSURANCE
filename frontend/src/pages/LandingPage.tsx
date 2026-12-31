@@ -708,7 +708,7 @@ export const LandingPage: React.FC<Props> = ({
             </div>
 
             <div className="aisle-credit-line">
-              <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
+              <span>&copy; {Math.max(2027, new Date().getFullYear())} LÖWE Insurance Agency</span>
               <span className="aisle-dot">·</span>
               <button
                 type="button"

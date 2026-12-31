@@ -31,6 +31,7 @@ import {
   UsersIcon,
 } from './components/Icons'
 import { NetworkStatusBanner } from './components/NetworkStatusBanner'
+import { NewYearWishes2027 } from './components/NewYearWishes2027'
 import { NotificationProvider, useNotify } from './components/NotificationProvider'
 import { canAccessSection, rbac } from './config/rbac'
 import { Lang, t } from './i18n/translations'
@@ -102,6 +103,7 @@ export default function App() {
 
   return (
     <NotificationProvider lang={lang}>
+      <NewYearWishes2027 />
       <NetworkStatusBanner lang={lang} />
       <AppContent lang={lang} changeLang={changeLang} />
     </NotificationProvider>
@@ -640,7 +642,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         </Suspense>
 
         <footer className="app-subtle-footer">
-          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency</span>
+          <span>&copy; {Math.max(2027, new Date().getFullYear())} LÖWE Insurance Agency</span>
           <span className="legal-inline-footer-links">
             <a
               href="/terms"
@@ -1095,7 +1097,7 @@ function AppContent({ lang, changeLang }: { lang: Lang; changeLang: (next: Lang)
         </main>
 
         <footer className="app-subtle-footer">
-          <span>&copy; {new Date().getFullYear()} LÖWE Insurance Agency · POSTA Integration</span>
+          <span>&copy; {Math.max(2027, new Date().getFullYear())} LÖWE Insurance Agency · POSTA Integration</span>
           <span className="legal-inline-footer-links">
             <a href="/terms" target="_blank" rel="noopener noreferrer">
               {lang === 'sw' ? 'Vigezo na Masharti' : 'Terms & Conditions'}
