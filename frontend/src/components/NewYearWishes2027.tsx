@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 const STORAGE_KEY = "crest_ny_2027_wishes_seen_v1";
-const WISHES_EXPIRES_AT_MS = Date.parse("2027-01-08T00:00:00+03:00");
+const WISHES_EXPIRES_AT_MS = Date.parse("2027-01-15T00:00:00+03:00");
 let hasTriggeredThisLoad = false;
 
 const GLYPHS: Record<string, string[]> = {
