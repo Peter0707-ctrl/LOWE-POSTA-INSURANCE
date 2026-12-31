@@ -1,38 +1,42 @@
-import { useEffect, useState } from 'react'
+"use client";
 
-const STORAGE_KEY = 'crest_ny_2027_wishes_seen_v1'
-const WISHES_EXPIRES_AT_MS = Date.parse('2027-01-08T00:00:00+03:00')
-let hasTriggeredThisLoad = false
+import { useEffect, useState } from "react";
+
+const STORAGE_KEY = "crest_ny_2027_wishes_seen_v1";
+const WISHES_EXPIRES_AT_MS = Date.parse("2027-01-08T00:00:00+03:00");
+let hasTriggeredThisLoad = false;
 
 const GLYPHS: Record<string, string[]> = {
-  '3': ['01110', '10001', '00001', '00110', '00001', '10001', '01110'],
-  '2': ['01110', '10001', '00001', '00110', '01000', '10000', '11111'],
-  '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
-  '0': ['01110', '10011', '10101', '10101', '11001', '10001', '01110'],
-  '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
-  H: ['10001', '10001', '10001', '11111', '10001', '10001', '10001'],
-  A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
-  P: ['11110', '10001', '10001', '11110', '10000', '10000', '10000'],
-  Y: ['10001', '10001', '01010', '00100', '00100', '00100', '00100'],
-  N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
-  E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
-  W: ['10001', '10001', '10001', '10101', '10101', '11011', '10001'],
-  R: ['11110', '10001', '10001', '11110', '10100', '10010', '10001'],
-  ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000'],
-}
+  "3": ["01110", "10001", "00001", "00110", "00001", "10001", "01110"],
+  "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+  "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  "0": ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
+  "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  W: ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+};
 
 interface Particle {
-  x: number
-  y: number
-  vx: number
-  vy: number
-  life: number
-  maxLife: number
-  color: string
-  size: number
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  color: string;
+  size: number;
 }
 
-const BURST_COLORS = ['#FFE27A', '#FF6EC7', '#4AF3FF', '#68FF9A', '#FF9A44', '#B78BFF']
+const BURST_COLORS = ["#FFE27A", "#FF5EC4", "#3BF0FF", "#5BFF8F", "#FF9A44", "#B78BFF"];
 
 function drawDotMatrixText(
   ctx: CanvasRenderingContext2D,
@@ -43,365 +47,375 @@ function drawDotMatrixText(
   dotRadius: number,
   color: string,
   glowColor: string,
-  alpha: number,
-  horizonY: number
+  alpha: number
 ) {
-  if (alpha <= 0.01) return
-  const colsPerChar = 5
-  const charGap = 2
-  const totalCols = text.length * colsPerChar + Math.max(0, text.length - 1) * charGap
-  const totalWidth = (totalCols - 1) * dotPitch
-  const totalHeight = 6 * dotPitch
-  const startX = centerX - totalWidth / 2
-  const startY = centerY - totalHeight / 2
+  if (alpha <= 0.01) return;
+  const colsPerChar = 5;
+  const charGap = 2;
+  const totalCols = text.length * colsPerChar + Math.max(0, text.length - 1) * charGap;
+  const totalWidth = (totalCols - 1) * dotPitch;
+  const totalHeight = 6 * dotPitch;
+  const startX = centerX - totalWidth / 2;
+  const startY = centerY - totalHeight / 2;
+  const clamped = Math.min(1, Math.max(0, alpha));
 
-  ctx.save()
-  ctx.globalAlpha = Math.min(1, Math.max(0, alpha))
-  ctx.shadowBlur = dotPitch * 1.4
-  ctx.shadowColor = glowColor
-  ctx.fillStyle = color
-
+  ctx.save();
+  // Soft dark contrast halo behind bright dots so text pops over both light and dark websites
+  ctx.globalAlpha = clamped * 0.55;
+  ctx.shadowBlur = dotPitch * 1.1;
+  ctx.shadowColor = "rgba(3, 6, 16, 0.9)";
+  ctx.fillStyle = "rgba(8, 12, 24, 0.65)";
   for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    const grid = GLYPHS[ch]
-    if (!grid) continue
-    const baseCol = i * (colsPerChar + charGap)
+    const grid = GLYPHS[text[i]];
+    if (!grid) continue;
+    const baseCol = i * (colsPerChar + charGap);
     for (let r = 0; r < 7; r++) {
       for (let c = 0; c < 5; c++) {
-        if (grid[r][c] !== '1') continue
-        const px = startX + (baseCol + c) * dotPitch
-        const py = startY + r * dotPitch
-        ctx.beginPath()
-        ctx.arc(px, py, dotRadius, 0, Math.PI * 2)
-        ctx.fill()
-
-        if (py < horizonY) {
-          const reflectY = horizonY + (horizonY - py) * 0.24
-          ctx.save()
-          ctx.globalAlpha = alpha * 0.14
-          ctx.shadowBlur = 0
-          ctx.fillRect(px - dotRadius * 0.6, reflectY, dotRadius * 1.2, dotRadius * 2.2)
-          ctx.restore()
-        }
+        if (grid[r][c] !== "1") continue;
+        const px = startX + (baseCol + c) * dotPitch;
+        const py = startY + r * dotPitch;
+        ctx.beginPath();
+        ctx.arc(px, py, dotRadius * 1.28, 0, Math.PI * 2);
+        ctx.fill();
       }
     }
   }
-  ctx.restore()
+
+  ctx.globalAlpha = clamped;
+  ctx.shadowBlur = dotPitch * 1.5;
+  ctx.shadowColor = glowColor;
+  ctx.fillStyle = color;
+  for (let i = 0; i < text.length; i++) {
+    const grid = GLYPHS[text[i]];
+    if (!grid) continue;
+    const baseCol = i * (colsPerChar + charGap);
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 5; c++) {
+        if (grid[r][c] !== "1") continue;
+        const px = startX + (baseCol + c) * dotPitch;
+        const py = startY + r * dotPitch;
+        ctx.beginPath();
+        ctx.arc(px, py, dotRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
 }
 
 export function NewYearWishes2027() {
-  const [visible, setVisible] = useState(false)
-  const [opacity, setOpacity] = useState(1)
+  const [visible, setVisible] = useState(false);
+  const [opacity, setOpacity] = useState(1);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || hasTriggeredThisLoad) return
-    if (Date.now() >= WISHES_EXPIRES_AT_MS) return
-    hasTriggeredThisLoad = true
+    if (typeof window === "undefined" || hasTriggeredThisLoad) return;
+    if (Date.now() >= WISHES_EXPIRES_AT_MS) return;
+    hasTriggeredThisLoad = true;
     try {
-      if (window.localStorage.getItem(STORAGE_KEY) === '1') {
-        return
+      if (window.localStorage.getItem(STORAGE_KEY) === "1") {
+        return;
       }
-      window.localStorage.setItem(STORAGE_KEY, '1')
+      window.localStorage.setItem(STORAGE_KEY, "1");
     } catch {
-      return
+      return;
     }
-    const frameId = window.requestAnimationFrame(() => setVisible(true))
-    return () => window.cancelAnimationFrame(frameId)
-  }, [])
+    const frameId = window.requestAnimationFrame(() => setVisible(true));
+    return () => window.cancelAnimationFrame(frameId);
+  }, []);
 
   useEffect(() => {
-    if (!visible) return
-    const canvas = document.getElementById('ny-2027-wishes-canvas') as HTMLCanvasElement | null
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    if (!visible) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVisible(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
 
-    let rafId = 0
-    let width = window.innerWidth
-    let height = window.innerHeight
+    const canvas = document.getElementById("ny-2027-wishes-canvas") as HTMLCanvasElement | null;
+    if (!canvas) {
+      window.removeEventListener("keydown", onKeyDown);
+      return;
+    }
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      window.removeEventListener("keydown", onKeyDown);
+      return;
+    }
+
+    let rafId = 0;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      width = window.innerWidth
-      height = window.innerHeight
-      canvas.width = Math.floor(width * dpr)
-      canvas.height = Math.floor(height * dpr)
-      canvas.style.width = `${width}px`
-      canvas.style.height = `${height}px`
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    }
-    resize()
-    window.addEventListener('resize', resize)
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener("resize", resize);
 
-    const stars = Array.from({ length: 70 }, () => ({
-      x: Math.random(),
-      y: Math.random() * 0.72,
-      r: 0.6 + Math.random() * 1.2,
-      phase: Math.random() * Math.PI * 2,
-    }))
-
-    const skylineBuildings = Array.from({ length: 28 }, (_, idx) => ({
-      xFrac: idx / 28,
-      wFrac: 1 / 28 + 0.005,
-      hFrac: 0.03 + ((idx * 37) % 10) * 0.008,
-    }))
-
-    const particles: Particle[] = []
-    let mainBurstDone = false
-    let rainSeeded = false
-    let nextAccentBurst = 3.2
+    const particles: Particle[] = [];
+    let mainBurstDone = false;
+    let rainSeeded = false;
+    let nextAccentBurst = 3.2;
 
     const spawnBurst = (bx: number, by: number, count: number, speedMax: number, goldBias = false) => {
       for (let i = 0; i < count; i++) {
-        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.16
-        const speed = speedMax * (0.35 + Math.random() * 0.75)
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.16;
+        const speed = speedMax * (0.35 + Math.random() * 0.75);
         const color = goldBias
           ? i % 3 === 0
-            ? '#FFE89A'
-            : '#FFB838'
-          : BURST_COLORS[i % BURST_COLORS.length]
+            ? "#FFE89A"
+            : "#FFB838"
+          : BURST_COLORS[i % BURST_COLORS.length];
         particles.push({
           x: bx,
           y: by,
+          px: bx,
+          py: by,
           vx: Math.cos(angle) * speed,
           vy: Math.sin(angle) * speed,
           life: 0,
           maxLife: 1.4 + Math.random() * 0.9,
           color,
-          size: 1.6 + Math.random() * 1.8,
-        })
+          size: 1.8 + Math.random() * 1.9,
+        });
       }
-    }
+    };
 
-    const startMs = performance.now()
-    const totalDuration = 8.4
+    const startMs = performance.now();
+    const totalDuration = 8.4;
 
     const tick = (now: number) => {
-      const t = (now - startMs) / 1000
-      const horizonY = height * 0.77
-      const centerX = width * 0.5
-      const skyY = height * 0.41
+      const t = (now - startMs) / 1000;
+      const launchY = height * 0.84;
+      const centerX = width * 0.5;
+      const skyY = height * 0.43;
 
       if (t >= totalDuration) {
-        setVisible(false)
-        return
+        setVisible(false);
+        return;
       }
       if (t > 7.5) {
-        setOpacity(Math.max(0, 1 - (t - 7.5) / 0.9))
+        setOpacity(Math.max(0, 1 - (t - 7.5) / 0.9));
       }
 
-      const grad = ctx.createLinearGradient(0, 0, 0, height)
-      grad.addColorStop(0, '#04060d')
-      grad.addColorStop(0.75, '#0a1020')
-      grad.addColorStop(1, '#03050a')
-      ctx.fillStyle = grad
-      ctx.fillRect(0, 0, width, height)
+      // Keep canvas transparent so the blurred website stays clearly visible underneath
+      ctx.clearRect(0, 0, width, height);
 
-      for (const s of stars) {
-        const a = 0.25 + 0.4 * Math.sin(t * 2.2 + s.phase)
-        ctx.fillStyle = `rgba(220, 232, 255, ${a.toFixed(2)})`
-        ctx.fillRect(s.x * width, s.y * height, s.r, s.r)
-      }
-
-      ctx.fillStyle = '#060912'
-      for (const b of skylineBuildings) {
-        const bh = b.hFrac * height
-        ctx.fillRect(b.xFrac * width, horizonY - bh, b.wFrac * width + 1, bh)
-      }
-      ctx.strokeStyle = 'rgba(180, 145, 78, 0.28)'
-      ctx.lineWidth = 1.4
-      ctx.beginPath()
-      ctx.moveTo(0, horizonY - height * 0.015)
-      ctx.quadraticCurveTo(width * 0.25, horizonY - height * 0.075, width * 0.5, horizonY - height * 0.015)
-      ctx.quadraticCurveTo(width * 0.75, horizonY - height * 0.075, width, horizonY - height * 0.015)
-      ctx.stroke()
-
-      const countPitch = Math.max(6, Math.min(width, height) * 0.022)
-      const countRadius = countPitch * 0.34
+      // Countdown 3 -> 2 -> 1 (0.0s .. 1.95s)
+      const countPitch = Math.max(6, Math.min(width, height) * 0.022);
+      const countRadius = countPitch * 0.34;
       if (t < 0.65) {
-        const fade = t < 0.12 ? t / 0.12 : t > 0.53 ? (0.65 - t) / 0.12 : 1
-        drawDotMatrixText(ctx, '3', centerX, skyY, countPitch, countRadius, '#FFE38A', '#FFA62B', fade, horizonY)
+        const fade = t < 0.12 ? t / 0.12 : t > 0.53 ? (0.65 - t) / 0.12 : 1;
+        drawDotMatrixText(ctx, "3", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
       } else if (t < 1.3) {
-        const local = t - 0.65
-        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1
-        drawDotMatrixText(ctx, '2', centerX, skyY, countPitch, countRadius, '#FFE38A', '#FFA62B', fade, horizonY)
+        const local = t - 0.65;
+        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1;
+        drawDotMatrixText(ctx, "2", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
       } else if (t < 1.95) {
-        const local = t - 1.3
-        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1
-        drawDotMatrixText(ctx, '1', centerX, skyY, countPitch, countRadius, '#FFE38A', '#FFA62B', fade, horizonY)
+        const local = t - 1.3;
+        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1;
+        drawDotMatrixText(ctx, "1", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
       }
 
+      // Rocket launch (1.95s .. 2.55s)
       if (t >= 1.95 && t < 2.55) {
-        const p = (t - 1.95) / 0.6
-        const ry = horizonY - (horizonY - skyY) * (1 - Math.pow(1 - p, 2))
-        ctx.save()
-        ctx.shadowBlur = 18
-        ctx.shadowColor = '#FFD466'
-        ctx.fillStyle = '#FFF5C8'
-        ctx.beginPath()
-        ctx.arc(centerX, ry, 3.2, 0, Math.PI * 2)
-        ctx.fill()
-        ctx.restore()
+        const p = (t - 1.95) / 0.6;
+        const ry = launchY - (launchY - skyY) * (1 - Math.pow(1 - p, 2));
+        ctx.save();
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = "#FFD466";
+        ctx.fillStyle = "#FFF7D6";
+        ctx.beginPath();
+        ctx.arc(centerX, ry, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        const sx = centerX + (Math.random() - 0.5) * 4;
+        const sy = ry + 4;
         particles.push({
-          x: centerX + (Math.random() - 0.5) * 4,
-          y: ry + 4,
+          x: sx,
+          y: sy,
+          px: sx,
+          py: sy - 10,
           vx: (Math.random() - 0.5) * 28,
           vy: 60 + Math.random() * 50,
           life: 0,
           maxLife: 0.45,
-          color: '#FFBE42',
-          size: 1.5,
-        })
+          color: "#FFBE42",
+          size: 1.6,
+        });
       }
 
+      // Main bloom + flash at t = 2.55s
       if (t >= 2.55 && !mainBurstDone) {
-        mainBurstDone = true
-        spawnBurst(centerX, skyY, 150, Math.min(width, height) * 0.42, false)
-        spawnBurst(centerX, skyY, 65, Math.min(width, height) * 0.24, true)
+        mainBurstDone = true;
+        spawnBurst(centerX, skyY, 150, Math.min(width, height) * 0.42, false);
+        spawnBurst(centerX, skyY, 65, Math.min(width, height) * 0.24, true);
       }
 
       if (t >= 2.55 && t < 2.95) {
-        const flashAlpha = Math.max(0, 1 - (t - 2.55) / 0.4) * 0.35
-        const rad = ctx.createRadialGradient(centerX, skyY, 2, centerX, skyY, Math.min(width, height) * 0.32)
-        rad.addColorStop(0, `rgba(255, 248, 210, ${flashAlpha})`)
-        rad.addColorStop(1, 'rgba(255, 200, 90, 0)')
-        ctx.fillStyle = rad
-        ctx.fillRect(0, 0, width, height)
+        const flashAlpha = Math.max(0, 1 - (t - 2.55) / 0.4) * 0.34;
+        const rad = ctx.createRadialGradient(centerX, skyY, 2, centerX, skyY, Math.min(width, height) * 0.32);
+        rad.addColorStop(0, `rgba(255, 248, 210, ${flashAlpha})`);
+        rad.addColorStop(1, "rgba(255, 200, 90, 0)");
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, width, height);
       }
 
+      // Golden willow rain at t = 2.9s
       if (t >= 2.9 && !rainSeeded) {
-        rainSeeded = true
+        rainSeeded = true;
         for (let i = 0; i < 120; i++) {
-          const rx = centerX + (Math.random() - 0.5) * Math.min(width * 0.55, 360)
-          const ry = skyY + (Math.random() - 0.5) * Math.min(height * 0.25, 160)
+          const rx = centerX + (Math.random() - 0.5) * Math.min(width * 0.55, 360);
+          const ry = skyY + (Math.random() - 0.5) * Math.min(height * 0.25, 160);
           particles.push({
             x: rx,
             y: ry,
+            px: rx,
+            py: ry,
             vx: (Math.random() - 0.5) * 18,
             vy: 30 + Math.random() * 55,
             life: 0,
             maxLife: 2.0 + Math.random() * 0.9,
-            color: i % 2 === 0 ? '#FFE484' : '#FFB938',
-            size: 1.4,
-          })
+            color: i % 2 === 0 ? "#FFE484" : "#FFB938",
+            size: 1.6,
+          });
         }
       }
 
+      // Side accent firework bursts during 2027 wishes display
       if (t >= nextAccentBurst && t < 6.8) {
-        nextAccentBurst += 0.85
-        const sideX = width * (0.18 + Math.random() * 0.64)
-        const sideY = height * (0.18 + Math.random() * 0.26)
-        spawnBurst(sideX, sideY, 55, Math.min(width, height) * 0.22, false)
+        nextAccentBurst += 0.85;
+        const sideX = width * (0.18 + Math.random() * 0.64);
+        const sideY = height * (0.18 + Math.random() * 0.28);
+        spawnBurst(sideX, sideY, 55, Math.min(width, height) * 0.22, false);
       }
 
-      const dt = 0.016
+      // Render glowing particle streaks directly over the transparent canvas
+      const dt = 0.016;
       for (let i = particles.length - 1; i >= 0; i--) {
-        const pt = particles[i]
-        pt.life += dt
+        const pt = particles[i];
+        pt.life += dt;
         if (pt.life >= pt.maxLife) {
-          particles.splice(i, 1)
-          continue
+          particles.splice(i, 1);
+          continue;
         }
-        pt.vx *= 0.97
-        pt.vy = pt.vy * 0.97 + 42 * dt
-        pt.x += pt.vx * dt
-        pt.y += pt.vy * dt
-        const alpha = Math.max(0, 1 - pt.life / pt.maxLife)
-        ctx.save()
-        ctx.globalAlpha = alpha
-        ctx.fillStyle = pt.color
-        ctx.beginPath()
-        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2)
-        ctx.fill()
-        if (pt.y < horizonY) {
-          ctx.globalAlpha = alpha * 0.14
-          ctx.fillRect(pt.x, horizonY + (horizonY - pt.y) * 0.26, pt.size, pt.size * 2.5)
-        }
-        ctx.restore()
+        pt.px = pt.x;
+        pt.py = pt.y;
+        pt.vx *= 0.97;
+        pt.vy = pt.vy * 0.97 + 42 * dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        const alpha = Math.max(0, 1 - pt.life / pt.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.strokeStyle = pt.color;
+        ctx.lineWidth = pt.size * 1.1;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(pt.px, pt.py);
+        ctx.lineTo(pt.x, pt.y);
+        ctx.stroke();
+
+        ctx.globalAlpha = alpha;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = pt.color;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
+      // "2027" + "HAPPY NEW YEAR" golden dot-matrix finale (3.85s .. end)
       if (t >= 3.85) {
-        const textFade = Math.min(1, (t - 3.85) / 0.65)
-        const yearPitch = Math.max(4.5, Math.min(width * 0.025, height * 0.024))
+        const textFade = Math.min(1, (t - 3.85) / 0.65);
+        const yearPitch = Math.max(4.5, Math.min(width * 0.025, height * 0.024));
         drawDotMatrixText(
           ctx,
-          '2027',
+          "2027",
           centerX,
-          height * 0.36,
+          height * 0.4,
           yearPitch,
           yearPitch * 0.36,
-          '#FFE99B',
-          '#FFB02E',
-          textFade,
-          horizonY
-        )
+          "#FFEC9E",
+          "#FFA826",
+          textFade
+        );
 
         if (t >= 4.4) {
-          const subFade = Math.min(1, (t - 4.4) / 0.65)
-          const subPitch = Math.max(2.1, Math.min(width * 0.0085, height * 0.011))
+          const subFade = Math.min(1, (t - 4.4) / 0.65);
+          const subPitch = Math.max(2.1, Math.min(width * 0.0085, height * 0.011));
           drawDotMatrixText(
             ctx,
-            'HAPPY NEW YEAR',
+            "HAPPY NEW YEAR",
             centerX,
-            height * 0.52,
+            height * 0.56,
             subPitch,
             subPitch * 0.36,
-            '#FFE18C',
-            '#FF9F28',
-            subFade,
-            horizonY
-          )
+            "#FFE38F",
+            "#FF9A1F",
+            subFade
+          );
         }
       }
 
-      rafId = window.requestAnimationFrame(tick)
-    }
+      rafId = window.requestAnimationFrame(tick);
+    };
 
-    rafId = window.requestAnimationFrame(tick)
+    rafId = window.requestAnimationFrame(tick);
     return () => {
-      window.cancelAnimationFrame(rafId)
-      window.removeEventListener('resize', resize)
-    }
-  }, [visible])
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("resize", resize);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [visible]);
 
-  if (!visible) return null
+  if (!visible) return null;
 
   return (
     <div
       role="dialog"
       aria-label="Happy New Year 2027"
       style={{
-        position: 'fixed',
+        position: "fixed",
         inset: 0,
         zIndex: 99999,
         opacity,
-        transition: 'opacity 0.7s ease-out',
-        backgroundColor: '#04060d',
-        overflow: 'hidden',
+        transition: "opacity 0.7s ease-out",
+        backgroundColor: "rgba(6, 10, 22, 0.36)",
+        backdropFilter: "blur(8px) saturate(1.1)",
+        WebkitBackdropFilter: "blur(8px) saturate(1.1)",
+        overflow: "hidden",
       }}
     >
-      <canvas id="ny-2027-wishes-canvas" style={{ display: 'block', width: '100%', height: '100%' }} />
+      <canvas id="ny-2027-wishes-canvas" style={{ display: "block", width: "100%", height: "100%" }} />
       <button
         type="button"
         onClick={() => setVisible(false)}
         style={{
-          position: 'fixed',
+          position: "fixed",
           top: 16,
           right: 16,
           zIndex: 100000,
-          padding: '7px 14px',
+          padding: "7px 14px",
           borderRadius: 9999,
-          border: '1px solid rgba(255, 226, 138, 0.35)',
-          backgroundColor: 'rgba(10, 16, 32, 0.72)',
-          color: '#FFE596',
+          border: "1px solid rgba(255, 226, 138, 0.45)",
+          backgroundColor: "rgba(10, 16, 32, 0.72)",
+          color: "#FFE596",
           fontSize: 12,
           fontWeight: 700,
-          letterSpacing: '0.04em',
-          cursor: 'pointer',
+          letterSpacing: "0.04em",
+          cursor: "pointer",
         }}
       >
         Skip
       </button>
     </div>
-  )
+  );
 }
