@@ -123,7 +123,7 @@ export default {
     applySecurityHeaders(headers, path === '/' || path.endsWith('.html'));
     if (path.startsWith('/assets/')) {
       headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-    } else if (/\.(png|ico|svg|webp)$/i.test(path)) {
+    } else if (/\.(png|ico|svg|webp|mp3)$/i.test(path)) {
       headers.set('Cache-Control', 'public, max-age=86400');
     } else if (assetRes.ok && (headers.get('Content-Type') || '').includes('text/html')) {
       headers.set('Cache-Control', 'no-cache');

@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const STORAGE_KEY = "crest_ny_2027_wishes_seen_v2";
-const LEGACY_STORAGE_KEY = "crest_ny_2027_wishes_seen_v1";
+const STORAGE_KEY = "crest_ny_2027_wishes_seen_v3";
+const LEGACY_STORAGE_KEYS = ["crest_ny_2027_wishes_seen_v2", "crest_ny_2027_wishes_seen_v1"];
 const WISHES_EXPIRES_AT_MS = Date.parse("2027-01-15T00:00:00+03:00");
+const SFX_URL = "/ny2027-sfx.mp3";
 let hasTriggeredThisLoad = false;
 
 const GLYPHS: Record<string, string[]> = {
@@ -38,194 +39,197 @@ interface Particle {
 }
 
 const BURST_COLORS = ["#FFE27A", "#FF5EC4", "#3BF0FF", "#5BFF8F", "#FF9A44", "#B78BFF"];
+const SIDE_BURST_TIMES = [3.25, 4.25, 5.25, 6.25];
 
 interface FireworkAudioEngine {
-  unlock: () => Promise<boolean>;
-  isRunning: () => boolean;
+  unlock: (fromGesture?: boolean) => Promise<boolean>;
+  isPlaying: () => boolean;
   setMuted: (muted: boolean) => void;
-  playCountdownTick: (step: number) => void;
-  playWhistle: () => void;
-  playBoom: (intensity?: number) => void;
-  playCrackle: (count?: number) => void;
   close: () => void;
 }
 
-function createFireworkAudioEngine(): FireworkAudioEngine | null {
+function createFireworkAudioEngine(
+  getElapsedSec: () => number,
+  onRunning?: () => void
+): FireworkAudioEngine | null {
   if (typeof window === "undefined") return null;
   type AudioContextCtor = typeof AudioContext;
   const AudioCtx =
     window.AudioContext ||
     (window as Window & { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
-  if (!AudioCtx) return null;
 
-  let ctx: AudioContext;
-  try {
-    ctx = new AudioCtx();
-  } catch {
-    return null;
-  }
-
-  const master = ctx.createGain();
-  master.gain.value = 0.78;
-  master.connect(ctx.destination);
-
-  const sampleRate = ctx.sampleRate;
-  const noiseLength = Math.floor(sampleRate * 1.5);
-  const noiseBuffer = ctx.createBuffer(1, noiseLength, sampleRate);
-  const noiseData = noiseBuffer.getChannelData(0);
-  for (let i = 0; i < noiseLength; i++) {
-    noiseData[i] = Math.random() * 2 - 1;
-  }
-
+  let ctx: AudioContext | null = null;
+  let master: GainNode | null = null;
+  let decodedBuffer: AudioBuffer | null = null;
+  let sourceNode: AudioBufferSourceNode | null = null;
+  let fallbackAudio: HTMLAudioElement | null = null;
+  let disposed = false;
   let muted = false;
+  let started = false;
+  let wantsPlay = false;
 
-  const isRunning = () => ctx.state === "running";
-
-  const unlock = async (): Promise<boolean> => {
-    if (ctx.state === "closed") return false;
-    if (ctx.state === "suspended") {
+  const stopNodes = () => {
+    if (sourceNode) {
       try {
-        await ctx.resume();
+        sourceNode.stop();
       } catch {
-        return false;
+        // already stopped
       }
+      sourceNode.disconnect();
+      sourceNode = null;
     }
-    return ctx.state === "running";
+    if (fallbackAudio) {
+      try {
+        fallbackAudio.pause();
+      } catch {
+        // ignore
+      }
+      fallbackAudio = null;
+    }
+  };
+
+  const tryStartPlayback = () => {
+    if (disposed || started) return;
+
+    if (ctx && master && decodedBuffer && ctx.state === "running") {
+      const offset = Math.max(0, getElapsedSec());
+      if (offset >= decodedBuffer.duration - 0.15) {
+        started = true;
+        return;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = decodedBuffer;
+      src.connect(master);
+      master.gain.setValueAtTime(muted ? 0 : 0.92, ctx.currentTime);
+      src.start(0, offset);
+      sourceNode = src;
+      started = true;
+      return;
+    }
+
+    if (!ctx && wantsPlay) {
+      const el = new Audio(SFX_URL);
+      el.preload = "auto";
+      el.muted = muted;
+      const seekOffset = Math.max(0, getElapsedSec());
+      if (seekOffset > 0 && seekOffset < 7.2) {
+        try {
+          el.currentTime = seekOffset;
+        } catch {
+          // metadata not loaded yet
+        }
+      }
+      el.play()
+        .then(() => {
+          if (disposed) {
+            el.pause();
+          } else {
+            fallbackAudio = el;
+            started = true;
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  if (AudioCtx) {
+    try {
+      ctx = new AudioCtx();
+      master = ctx.createGain();
+      master.gain.value = 0.92;
+      master.connect(ctx.destination);
+    } catch {
+      ctx = null;
+    }
+  }
+
+  if (ctx) {
+    fetch(SFX_URL)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Audio HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((buf) => {
+        if (disposed || !ctx || ctx.state === "closed") return null;
+        return ctx.decodeAudioData(buf);
+      })
+      .then((audioBuf) => {
+        if (disposed || !audioBuf) return;
+        decodedBuffer = audioBuf;
+        if (wantsPlay || (ctx && ctx.state === "running")) {
+          tryStartPlayback();
+        }
+      })
+      .catch(() => {
+        ctx = null;
+        if (wantsPlay) tryStartPlayback();
+      });
+  }
+
+  const isPlaying = () => {
+    if (started && ctx && ctx.state === "running") return true;
+    if (started && fallbackAudio && !fallbackAudio.paused) return true;
+    return ctx ? ctx.state === "running" : false;
+  };
+
+  const unlock = async (fromGesture = false): Promise<boolean> => {
+    if (disposed) return false;
+    wantsPlay = true;
+
+    if (ctx) {
+      if (ctx.state === "closed") return false;
+      if (ctx.state === "suspended") {
+        const resumeAttempt = ctx.resume()
+          .then(() => {
+            if (!disposed && ctx?.state === "running") {
+              tryStartPlayback();
+              onRunning?.();
+            }
+          })
+          .catch(() => {});
+        if (fromGesture) {
+          await resumeAttempt;
+        } else {
+          await Promise.race([
+            resumeAttempt,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 45)),
+          ]);
+        }
+      }
+      if (ctx.state === "running") {
+        tryStartPlayback();
+        return true;
+      }
+      return false;
+    }
+
+    if (!fromGesture) return false;
+    tryStartPlayback();
+    return started;
   };
 
   const setMuted = (nextMuted: boolean) => {
     muted = nextMuted;
-    if (ctx.state !== "closed") {
-      master.gain.setValueAtTime(muted ? 0 : 0.78, ctx.currentTime);
+    if (ctx && master && ctx.state !== "closed") {
+      master.gain.setValueAtTime(muted ? 0 : 0.92, ctx.currentTime);
     }
-  };
-
-  const playCountdownTick = (step: number) => {
-    if (muted || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    const baseFreq = step === 1 ? 740 : step === 2 ? 620 : 540;
-    osc.frequency.setValueAtTime(baseFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(baseFreq * 1.15, now + 0.08);
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.exponentialRampToValueAtTime(0.16, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-    osc.connect(gain);
-    gain.connect(master);
-    osc.start(now);
-    osc.stop(now + 0.25);
-  };
-
-  const playWhistle = () => {
-    if (muted || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const oscGain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(1420, now + 0.56);
-    oscGain.gain.setValueAtTime(0.001, now);
-    oscGain.gain.exponentialRampToValueAtTime(0.12, now + 0.14);
-    oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-    osc.connect(oscGain);
-    oscGain.connect(master);
-    osc.start(now);
-    osc.stop(now + 0.59);
-
-    const hiss = ctx.createBufferSource();
-    hiss.buffer = noiseBuffer;
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.setValueAtTime(900, now);
-    filter.frequency.exponentialRampToValueAtTime(2600, now + 0.55);
-    filter.Q.value = 3.2;
-    const hissGain = ctx.createGain();
-    hissGain.gain.setValueAtTime(0.001, now);
-    hissGain.gain.exponentialRampToValueAtTime(0.14, now + 0.12);
-    hissGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
-    hiss.connect(filter);
-    filter.connect(hissGain);
-    hissGain.connect(master);
-    hiss.start(now);
-    hiss.stop(now + 0.57);
-  };
-
-  const playCrackle = (count = 7) => {
-    if (muted || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    for (let i = 0; i < count; i++) {
-      const delay = 0.08 + Math.random() * 0.65;
-      const t0 = now + delay;
-      const snap = ctx.createBufferSource();
-      snap.buffer = noiseBuffer;
-      const hp = ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.setValueAtTime(1800 + Math.random() * 2200, t0);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.16 + Math.random() * 0.1, t0);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.045);
-      snap.connect(hp);
-      hp.connect(gain);
-      gain.connect(master);
-      snap.start(t0, Math.random() * 0.6, 0.05);
-      snap.stop(t0 + 0.05);
+    if (fallbackAudio) {
+      fallbackAudio.muted = muted;
     }
-  };
-
-  const playBoom = (intensity = 1) => {
-    if (muted || ctx.state !== "running") return;
-    const now = ctx.currentTime;
-    const clamped = Math.min(1.2, Math.max(0.35, intensity));
-
-    // Sub-bass explosion thump
-    const thump = ctx.createOscillator();
-    const thumpGain = ctx.createGain();
-    thump.type = "triangle";
-    thump.frequency.setValueAtTime(125 * clamped, now);
-    thump.frequency.exponentialRampToValueAtTime(30, now + 0.52);
-    thumpGain.gain.setValueAtTime(0.55 * clamped, now);
-    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
-    thump.connect(thumpGain);
-    thumpGain.connect(master);
-    thump.start(now);
-    thump.stop(now + 0.6);
-
-    // Filtered noise burst roar
-    const roar = ctx.createBufferSource();
-    roar.buffer = noiseBuffer;
-    const lp = ctx.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.setValueAtTime(1400 * clamped, now);
-    lp.frequency.exponentialRampToValueAtTime(140, now + 0.85);
-    const roarGain = ctx.createGain();
-    roarGain.gain.setValueAtTime(0.52 * clamped, now);
-    roarGain.gain.exponentialRampToValueAtTime(0.001, now + 0.92);
-    roar.connect(lp);
-    lp.connect(roarGain);
-    roarGain.connect(master);
-    roar.start(now);
-    roar.stop(now + 0.95);
-
-    playCrackle(clamped >= 0.85 ? 9 : 4);
   };
 
   const close = () => {
-    if (ctx.state !== "closed") {
+    disposed = true;
+    stopNodes();
+    if (ctx && ctx.state !== "closed") {
       ctx.close().catch(() => {});
     }
   };
 
   return {
     unlock,
-    isRunning,
+    isPlaying,
     setMuted,
-    playCountdownTick,
-    playWhistle,
-    playBoom,
-    playCrackle,
     close,
   };
 }
@@ -306,7 +310,9 @@ export function NewYearWishes2027() {
     if (Date.now() >= WISHES_EXPIRES_AT_MS) return;
     hasTriggeredThisLoad = true;
     try {
-      window.localStorage.removeItem(LEGACY_STORAGE_KEY);
+      for (const oldKey of LEGACY_STORAGE_KEYS) {
+        window.localStorage.removeItem(oldKey);
+      }
       if (window.localStorage.getItem(STORAGE_KEY) === "1") {
         return;
       }
@@ -322,14 +328,20 @@ export function NewYearWishes2027() {
     if (!visible) return;
     let disposed = false;
 
-    const audio = createFireworkAudioEngine();
+    const startMs = performance.now();
+    const getElapsedSec = () => (performance.now() - startMs) / 1000;
+
+    const audio = createFireworkAudioEngine(getElapsedSec, () => {
+      if (!disposed) {
+        setNeedsSoundTap(false);
+      }
+    });
     audioRef.current = audio;
 
     if (audio) {
-      audio.unlock().then((running) => {
+      audio.unlock(false).then((running) => {
         if (!disposed) {
           setNeedsSoundTap(!running);
-          if (running) audio.playCountdownTick(3);
         }
       });
     }
@@ -363,11 +375,9 @@ export function NewYearWishes2027() {
     window.addEventListener("resize", resize);
 
     const particles: Particle[] = [];
-    let countCue = 0;
-    let whistlePlayed = false;
     let mainBurstDone = false;
     let rainSeeded = false;
-    let nextAccentBurst = 3.2;
+    let sideBurstIdx = 0;
 
     const spawnBurst = (bx: number, by: number, count: number, speedMax: number, goldBias = false) => {
       for (let i = 0; i < count; i++) {
@@ -393,17 +403,15 @@ export function NewYearWishes2027() {
       }
     };
 
-    const handleUserUnlock = () => {
+    const handleUserUnlock = (event?: Event) => {
+      const target = event?.target as HTMLElement | null;
+      if (target?.closest?.("[data-ny2027-controls='true']")) return;
       if (!audio) return;
-      const wasSuspended = !audio.isRunning();
-      if (wasSuspended) {
-        audio.unlock().then((running) => {
-          if (!disposed && running) {
-            setNeedsSoundTap(false);
-            audio.playBoom(0.8);
-          }
-        });
-      }
+      audio.unlock(true).then((running) => {
+        if (!disposed && running) {
+          setNeedsSoundTap(false);
+        }
+      });
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -416,7 +424,6 @@ export function NewYearWishes2027() {
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("pointerdown", handleUserUnlock, { passive: true });
 
-    const startMs = performance.now();
     const totalDuration = 8.4;
 
     const tick = (now: number) => {
@@ -429,54 +436,33 @@ export function NewYearWishes2027() {
         setVisible(false);
         return;
       }
-      if (t > 7.5) {
-        setOpacity(Math.max(0, 1 - (t - 7.5) / 0.9));
+      if (t > 7.55) {
+        setOpacity(Math.max(0, 1 - (t - 7.55) / 0.85));
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      // Countdown 3 -> 2 -> 1 (0.0s .. 1.95s)
+      // Quick 3 -> 2 -> 1 countdown (0.0s .. 0.45s) while Sample 1 rocket winds up
       const countPitch = Math.max(6, Math.min(width, height) * 0.022);
       const countRadius = countPitch * 0.34;
-      if (t < 0.65) {
-        if (countCue === 0) {
-          countCue = 1;
-          audio?.playCountdownTick(3);
-        }
-        const fade = t < 0.12 ? t / 0.12 : t > 0.53 ? (0.65 - t) / 0.12 : 1;
-        drawDotMatrixText(ctx, "3", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
-      } else if (t < 1.3) {
-        if (countCue === 1) {
-          countCue = 2;
-          audio?.playCountdownTick(2);
-        }
-        const local = t - 0.65;
-        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1;
-        drawDotMatrixText(ctx, "2", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
-      } else if (t < 1.95) {
-        if (countCue === 2) {
-          countCue = 3;
-          audio?.playCountdownTick(1);
-        }
-        const local = t - 1.3;
-        const fade = local < 0.12 ? local / 0.12 : local > 0.53 ? (0.65 - local) / 0.12 : 1;
-        drawDotMatrixText(ctx, "1", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", fade);
+      if (t < 0.15) {
+        drawDotMatrixText(ctx, "3", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", 1);
+      } else if (t < 0.3) {
+        drawDotMatrixText(ctx, "2", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", 1);
+      } else if (t < 0.45) {
+        drawDotMatrixText(ctx, "1", centerX, skyY, countPitch, countRadius, "#FFE68A", "#FF9F1C", 1);
       }
 
-      // Rocket launch (1.95s .. 2.55s)
-      if (t >= 1.95 && t < 2.55) {
-        if (!whistlePlayed) {
-          whistlePlayed = true;
-          audio?.playWhistle();
-        }
-        const p = (t - 1.95) / 0.6;
+      // Rocket launch synced to Sample 1 whistle (0.40s .. 1.45s)
+      if (t >= 0.4 && t < 1.45) {
+        const p = (t - 0.4) / 1.05;
         const ry = launchY - (launchY - skyY) * (1 - Math.pow(1 - p, 2));
         ctx.save();
         ctx.shadowBlur = 18;
         ctx.shadowColor = "#FFD466";
         ctx.fillStyle = "#FFF7D6";
         ctx.beginPath();
-        ctx.arc(centerX, ry, 3.4, 0, Math.PI * 2);
+        ctx.arc(centerX, ry, 3.6, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
         const sx = centerX + (Math.random() - 0.5) * 4;
@@ -495,16 +481,15 @@ export function NewYearWishes2027() {
         });
       }
 
-      // Main bloom + boom at t = 2.55s
-      if (t >= 2.55 && !mainBurstDone) {
+      // Main firework explosion synced to Sample 1 peak boom (t = 1.45s)
+      if (t >= 1.45 && !mainBurstDone) {
         mainBurstDone = true;
-        spawnBurst(centerX, skyY, 150, Math.min(width, height) * 0.42, false);
-        spawnBurst(centerX, skyY, 65, Math.min(width, height) * 0.24, true);
-        audio?.playBoom(1.1);
+        spawnBurst(centerX, skyY, 160, Math.min(width, height) * 0.42, false);
+        spawnBurst(centerX, skyY, 70, Math.min(width, height) * 0.24, true);
       }
 
-      if (t >= 2.55 && t < 2.95) {
-        const flashAlpha = Math.max(0, 1 - (t - 2.55) / 0.4) * 0.34;
+      if (t >= 1.45 && t < 1.9) {
+        const flashAlpha = Math.max(0, 1 - (t - 1.45) / 0.45) * 0.36;
         const rad = ctx.createRadialGradient(centerX, skyY, 2, centerX, skyY, Math.min(width, height) * 0.32);
         rad.addColorStop(0, `rgba(255, 248, 210, ${flashAlpha})`);
         rad.addColorStop(1, "rgba(255, 200, 90, 0)");
@@ -512,11 +497,10 @@ export function NewYearWishes2027() {
         ctx.fillRect(0, 0, width, height);
       }
 
-      // Golden willow rain at t = 2.9s
-      if (t >= 2.9 && !rainSeeded) {
+      // Golden willow shimmer rain synced to Sample 1 crackle (t = 1.85s)
+      if (t >= 1.85 && !rainSeeded) {
         rainSeeded = true;
-        audio?.playCrackle(6);
-        for (let i = 0; i < 120; i++) {
+        for (let i = 0; i < 125; i++) {
           const rx = centerX + (Math.random() - 0.5) * Math.min(width * 0.55, 360);
           const ry = skyY + (Math.random() - 0.5) * Math.min(height * 0.25, 160);
           particles.push({
@@ -527,23 +511,21 @@ export function NewYearWishes2027() {
             vx: (Math.random() - 0.5) * 18,
             vy: 30 + Math.random() * 55,
             life: 0,
-            maxLife: 2.0 + Math.random() * 0.9,
+            maxLife: 2.1 + Math.random() * 0.9,
             color: i % 2 === 0 ? "#FFE484" : "#FFB938",
             size: 1.6,
           });
         }
       }
 
-      // Side accent firework bursts during 2027 wishes display
-      if (t >= nextAccentBurst && t < 6.8) {
-        nextAccentBurst += 0.85;
+      // Secondary accent bursts synced to Sample 1 echoing shots
+      while (sideBurstIdx < SIDE_BURST_TIMES.length && t >= SIDE_BURST_TIMES[sideBurstIdx]) {
+        sideBurstIdx++;
         const sideX = width * (0.18 + Math.random() * 0.64);
         const sideY = height * (0.18 + Math.random() * 0.28);
-        spawnBurst(sideX, sideY, 55, Math.min(width, height) * 0.22, false);
-        audio?.playBoom(0.62);
+        spawnBurst(sideX, sideY, 60, Math.min(width, height) * 0.22, false);
       }
 
-      // Render glowing particle streaks directly over the transparent canvas
       const dt = 0.016;
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
@@ -579,9 +561,9 @@ export function NewYearWishes2027() {
         ctx.restore();
       }
 
-      // "2027" + "HAPPY NEW YEAR" golden dot-matrix finale (3.85s .. end)
-      if (t >= 3.85) {
-        const textFade = Math.min(1, (t - 3.85) / 0.65);
+      // "2027" + "HAPPY NEW YEAR" golden dot-matrix finale (2.35s .. end)
+      if (t >= 2.35) {
+        const textFade = Math.min(1, (t - 2.35) / 0.6);
         const yearPitch = Math.max(4.5, Math.min(width * 0.025, height * 0.024));
         drawDotMatrixText(
           ctx,
@@ -595,8 +577,8 @@ export function NewYearWishes2027() {
           textFade
         );
 
-        if (t >= 4.4) {
-          const subFade = Math.min(1, (t - 4.4) / 0.65);
+        if (t >= 2.85) {
+          const subFade = Math.min(1, (t - 2.85) / 0.6);
           const subPitch = Math.max(2.1, Math.min(width * 0.0085, height * 0.011));
           drawDotMatrixText(
             ctx,
@@ -630,13 +612,12 @@ export function NewYearWishes2027() {
   const handleSoundToggle = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (needsSoundTap || !audio.isRunning()) {
-      audio.unlock().then((running) => {
+    if (needsSoundTap || !audio.isPlaying()) {
+      audio.unlock(true).then((running) => {
         if (running) {
           audio.setMuted(false);
           setMuted(false);
           setNeedsSoundTap(false);
-          audio.playBoom(0.85);
         }
       });
       return;
@@ -666,6 +647,7 @@ export function NewYearWishes2027() {
     >
       <canvas id="ny-2027-wishes-canvas" style={{ display: "block", width: "100%", height: "100%" }} />
       <div
+        data-ny2027-controls="true"
         style={{
           position: "fixed",
           top: 16,
