@@ -2,8 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const STORAGE_KEY = "crest_ny_2027_wishes_seen_v3";
-const LEGACY_STORAGE_KEYS = ["crest_ny_2027_wishes_seen_v2", "crest_ny_2027_wishes_seen_v1"];
+const STORAGE_KEY = "crest_ny_2027_wishes_seen_v4";
+const LEGACY_STORAGE_KEYS = [
+  "crest_ny_2027_wishes_seen_v3",
+  "crest_ny_2027_wishes_seen_v2",
+  "crest_ny_2027_wishes_seen_v1",
+];
 const WISHES_EXPIRES_AT_MS = Date.parse("2027-01-15T00:00:00+03:00");
 const SFX_URL = "/ny2027-sfx.mp3";
 let hasTriggeredThisLoad = false;
@@ -41,197 +45,45 @@ interface Particle {
 const BURST_COLORS = ["#FFE27A", "#FF5EC4", "#3BF0FF", "#5BFF8F", "#FF9A44", "#B78BFF"];
 const SIDE_BURST_TIMES = [3.25, 4.25, 5.25, 6.25];
 
-interface FireworkAudioEngine {
-  unlock: (fromGesture?: boolean) => Promise<boolean>;
-  isPlaying: () => boolean;
-  setMuted: (muted: boolean) => void;
-  close: () => void;
-}
+function seekAndPlayAudio(el: HTMLAudioElement, offsetSec: number, muted: boolean) {
+  el.muted = muted;
+  el.volume = 0.92;
+  if (muted) return;
 
-function createFireworkAudioEngine(
-  getElapsedSec: () => number,
-  onRunning?: () => void
-): FireworkAudioEngine | null {
-  if (typeof window === "undefined") return null;
-  type AudioContextCtor = typeof AudioContext;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as Window & { webkitAudioContext?: AudioContextCtor }).webkitAudioContext;
-
-  let ctx: AudioContext | null = null;
-  let master: GainNode | null = null;
-  let decodedBuffer: AudioBuffer | null = null;
-  let sourceNode: AudioBufferSourceNode | null = null;
-  let fallbackAudio: HTMLAudioElement | null = null;
-  let disposed = false;
-  let muted = false;
-  let started = false;
-  let wantsPlay = false;
-
-  const stopNodes = () => {
-    if (sourceNode) {
+  const clampedTarget = Math.max(0, offsetSec);
+  if (el.readyState >= 1) {
+    const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 7.8;
+    if (clampedTarget >= dur - 0.15) return;
+    if (Math.abs(el.currentTime - clampedTarget) > 0.2) {
       try {
-        sourceNode.stop();
+        el.currentTime = clampedTarget;
       } catch {
-        // already stopped
+        // ignore seek before ready
       }
-      sourceNode.disconnect();
-      sourceNode = null;
     }
-    if (fallbackAudio) {
-      try {
-        fallbackAudio.pause();
-      } catch {
-        // ignore
-      }
-      fallbackAudio = null;
-    }
-  };
-
-  const tryStartPlayback = () => {
-    if (disposed || started) return;
-
-    if (ctx && master && decodedBuffer && ctx.state === "running") {
-      const offset = Math.max(0, getElapsedSec());
-      if (offset >= decodedBuffer.duration - 0.15) {
-        started = true;
-        return;
-      }
-      const src = ctx.createBufferSource();
-      src.buffer = decodedBuffer;
-      src.connect(master);
-      master.gain.setValueAtTime(muted ? 0 : 0.92, ctx.currentTime);
-      src.start(0, offset);
-      sourceNode = src;
-      started = true;
-      return;
-    }
-
-    if (!ctx && wantsPlay) {
-      const el = new Audio(SFX_URL);
-      el.preload = "auto";
-      el.muted = muted;
-      const seekOffset = Math.max(0, getElapsedSec());
-      if (seekOffset > 0 && seekOffset < 7.2) {
-        try {
-          el.currentTime = seekOffset;
-        } catch {
-          // metadata not loaded yet
-        }
-      }
-      el.play()
-        .then(() => {
-          if (disposed) {
-            el.pause();
-          } else {
-            fallbackAudio = el;
-            started = true;
+  } else {
+    el.addEventListener(
+      "loadedmetadata",
+      () => {
+        const dur = Number.isFinite(el.duration) && el.duration > 0 ? el.duration : 7.8;
+        if (clampedTarget < dur - 0.15) {
+          try {
+            el.currentTime = clampedTarget;
+          } catch {
+            // ignore
           }
-        })
-        .catch(() => {});
-    }
-  };
-
-  if (AudioCtx) {
-    try {
-      ctx = new AudioCtx();
-      master = ctx.createGain();
-      master.gain.value = 0.92;
-      master.connect(ctx.destination);
-    } catch {
-      ctx = null;
-    }
+        }
+      },
+      { once: true }
+    );
   }
 
-  if (ctx) {
-    fetch(SFX_URL)
-      .then((res) => {
-        if (!res.ok) throw new Error(`Audio HTTP ${res.status}`);
-        return res.arrayBuffer();
-      })
-      .then((buf) => {
-        if (disposed || !ctx || ctx.state === "closed") return null;
-        return ctx.decodeAudioData(buf);
-      })
-      .then((audioBuf) => {
-        if (disposed || !audioBuf) return;
-        decodedBuffer = audioBuf;
-        if (wantsPlay || (ctx && ctx.state === "running")) {
-          tryStartPlayback();
-        }
-      })
-      .catch(() => {
-        ctx = null;
-        if (wantsPlay) tryStartPlayback();
-      });
+  if (el.paused) {
+    const p = el.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(() => {});
+    }
   }
-
-  const isPlaying = () => {
-    if (started && ctx && ctx.state === "running") return true;
-    if (started && fallbackAudio && !fallbackAudio.paused) return true;
-    return ctx ? ctx.state === "running" : false;
-  };
-
-  const unlock = async (fromGesture = false): Promise<boolean> => {
-    if (disposed) return false;
-    wantsPlay = true;
-
-    if (ctx) {
-      if (ctx.state === "closed") return false;
-      if (ctx.state === "suspended") {
-        const resumeAttempt = ctx.resume()
-          .then(() => {
-            if (!disposed && ctx?.state === "running") {
-              tryStartPlayback();
-              onRunning?.();
-            }
-          })
-          .catch(() => {});
-        if (fromGesture) {
-          await resumeAttempt;
-        } else {
-          await Promise.race([
-            resumeAttempt,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 45)),
-          ]);
-        }
-      }
-      if (ctx.state === "running") {
-        tryStartPlayback();
-        return true;
-      }
-      return false;
-    }
-
-    if (!fromGesture) return false;
-    tryStartPlayback();
-    return started;
-  };
-
-  const setMuted = (nextMuted: boolean) => {
-    muted = nextMuted;
-    if (ctx && master && ctx.state !== "closed") {
-      master.gain.setValueAtTime(muted ? 0 : 0.92, ctx.currentTime);
-    }
-    if (fallbackAudio) {
-      fallbackAudio.muted = muted;
-    }
-  };
-
-  const close = () => {
-    disposed = true;
-    stopNodes();
-    if (ctx && ctx.state !== "closed") {
-      ctx.close().catch(() => {});
-    }
-  };
-
-  return {
-    unlock,
-    isPlaying,
-    setMuted,
-    close,
-  };
 }
 
 function drawDotMatrixText(
@@ -302,8 +154,9 @@ export function NewYearWishes2027() {
   const [visible, setVisible] = useState(false);
   const [opacity, setOpacity] = useState(1);
   const [muted, setMuted] = useState(false);
-  const [needsSoundTap, setNeedsSoundTap] = useState(false);
-  const audioRef = useRef<FireworkAudioEngine | null>(null);
+  const mutedRef = useRef(false);
+  const audioElRef = useRef<HTMLAudioElement | null>(null);
+  const startMsRef = useRef(0);
 
   useEffect(() => {
     if (typeof window === "undefined" || hasTriggeredThisLoad) return;
@@ -326,34 +179,21 @@ export function NewYearWishes2027() {
 
   useEffect(() => {
     if (!visible) return;
-    let disposed = false;
-
     const startMs = performance.now();
+    startMsRef.current = startMs;
     const getElapsedSec = () => (performance.now() - startMs) / 1000;
 
-    const audio = createFireworkAudioEngine(getElapsedSec, () => {
-      if (!disposed) {
-        setNeedsSoundTap(false);
-      }
-    });
-    audioRef.current = audio;
-
-    if (audio) {
-      audio.unlock(false).then((running) => {
-        if (!disposed) {
-          setNeedsSoundTap(!running);
-        }
-      });
+    const audioEl = audioElRef.current;
+    if (audioEl) {
+      seekAndPlayAudio(audioEl, 0, mutedRef.current);
     }
 
     const canvas = document.getElementById("ny-2027-wishes-canvas") as HTMLCanvasElement | null;
     if (!canvas) {
-      audio?.close();
       return;
     }
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      audio?.close();
       return;
     }
 
@@ -403,26 +243,26 @@ export function NewYearWishes2027() {
       }
     };
 
-    const handleUserUnlock = (event?: Event) => {
+    const resumeAudioIfNeeded = (event?: Event) => {
       const target = event?.target as HTMLElement | null;
       if (target?.closest?.("[data-ny2027-controls='true']")) return;
-      if (!audio) return;
-      audio.unlock(true).then((running) => {
-        if (!disposed && running) {
-          setNeedsSoundTap(false);
-        }
-      });
+      const el = audioElRef.current;
+      if (!el || mutedRef.current || !el.paused) return;
+      seekAndPlayAudio(el, getElapsedSec(), false);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setVisible(false);
       } else {
-        handleUserUnlock();
+        resumeAudioIfNeeded();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", handleUserUnlock, { passive: true });
+    window.addEventListener("keydown", onKeyDown, { capture: true });
+    window.addEventListener("pointerdown", resumeAudioIfNeeded, { capture: true, passive: true });
+    window.addEventListener("touchstart", resumeAudioIfNeeded, { capture: true, passive: true });
+    window.addEventListener("mousedown", resumeAudioIfNeeded, { capture: true, passive: true });
+    window.addEventListener("click", resumeAudioIfNeeded, { capture: true, passive: true });
 
     const totalDuration = 8.4;
 
@@ -599,32 +439,33 @@ export function NewYearWishes2027() {
 
     rafId = window.requestAnimationFrame(tick);
     return () => {
-      disposed = true;
       window.cancelAnimationFrame(rafId);
       window.removeEventListener("resize", resize);
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", handleUserUnlock);
-      audio?.close();
-      audioRef.current = null;
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
+      window.removeEventListener("pointerdown", resumeAudioIfNeeded, { capture: true });
+      window.removeEventListener("touchstart", resumeAudioIfNeeded, { capture: true });
+      window.removeEventListener("mousedown", resumeAudioIfNeeded, { capture: true });
+      window.removeEventListener("click", resumeAudioIfNeeded, { capture: true });
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.removeAttribute("src");
+        audioEl.load();
+      }
     };
   }, [visible]);
 
   const handleSoundToggle = () => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    if (needsSoundTap || !audio.isPlaying()) {
-      audio.unlock(true).then((running) => {
-        if (running) {
-          audio.setMuted(false);
-          setMuted(false);
-          setNeedsSoundTap(false);
-        }
-      });
-      return;
-    }
+    const el = audioElRef.current;
     const nextMuted = !muted;
-    audio.setMuted(nextMuted);
+    mutedRef.current = nextMuted;
     setMuted(nextMuted);
+    if (!el) return;
+    if (nextMuted) {
+      el.muted = true;
+    } else {
+      const elapsed = startMsRef.current ? (performance.now() - startMsRef.current) / 1000 : 0;
+      seekAndPlayAudio(el, elapsed, false);
+    }
   };
 
   if (!visible) return null;
@@ -645,6 +486,13 @@ export function NewYearWishes2027() {
         overflow: "hidden",
       }}
     >
+      <audio
+        ref={audioElRef}
+        src={SFX_URL}
+        preload="auto"
+        autoPlay
+        style={{ display: "none" }}
+      />
       <canvas id="ny-2027-wishes-canvas" style={{ display: "block", width: "100%", height: "100%" }} />
       <div
         data-ny2027-controls="true"
@@ -673,7 +521,7 @@ export function NewYearWishes2027() {
             cursor: "pointer",
           }}
         >
-          {needsSoundTap ? "Enable Sound" : muted ? "Sound Off" : "Sound On"}
+          {muted ? "Sound Off" : "Sound On"}
         </button>
         <button
           type="button"
